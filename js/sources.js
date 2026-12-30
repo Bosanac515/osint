@@ -1,7 +1,7 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=63e2febc7a';
-import { describePort } from './issues.js?v=63e2febc7a';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=63e2febc7a';
+import { tabKey } from './dom.js?v=d5d07fe80f';
+import { describePort } from './issues.js?v=d5d07fe80f';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=d5d07fe80f';
 
 const MAX_BYTES = 15e6;
 
@@ -145,6 +145,8 @@ const profile = (id, name, host, url, page, exists) => ({
 
 const relay = (source, domain, signal, key) => get('relay', { signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source, domain, key }), allow: [404] });
 export const vtKey = tabKey('virustotal-key');
+// A lookup of a domain that always exists, so the only thing that can fail is the key or the connection.
+export const testVtKey = async k => { if (!await relay('virustotal-domain', 'iana.org', undefined, k)) throw new Error('Couldn’t check the key'); };
 
 /** Extra sources that refuse browsers. They run only when the visitor turns on "More sources". */
 export const RELAYED = [

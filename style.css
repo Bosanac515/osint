@@ -73,6 +73,7 @@ legend { float: left; margin-right: .5rem; padding: .35rem 0; color: var(--mist)
 #vt { max-width: 34rem; margin-top: 1rem; }
 #vt label { display: block; margin-bottom: .3rem; }
 #vt small { display: block; margin-top: .3rem; }
+#vt button { margin-top: .5rem; }
 .options .check { flex: 1 1 20rem; }
 #types { flex: 1 1 100%; }
 .examples { margin-top: 1.25rem; color: var(--mist); }

@@ -1,15 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=63e2febc7a';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=63e2febc7a';
-import { RELAYED, SOURCES, vtKey } from './sources.js?v=63e2febc7a';
-import { changes, readOldReport } from './compare.js?v=63e2febc7a';
-import { detail } from './report.js?v=63e2febc7a';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=63e2febc7a';
-import { DEEP } from './deep.js?v=63e2febc7a';
-import { observations } from './issues.js?v=63e2febc7a';
-import { openWriteup } from './writeup.js?v=63e2febc7a';
-import { LINKS } from './links.js?v=63e2febc7a';
-import { checkKey, key, review } from './ai.js?v=63e2febc7a';
-import { chart } from './chart.js?v=63e2febc7a';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=d5d07fe80f';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=d5d07fe80f';
+import { RELAYED, SOURCES, testVtKey, vtKey } from './sources.js?v=d5d07fe80f';
+import { changes, readOldReport } from './compare.js?v=d5d07fe80f';
+import { detail } from './report.js?v=d5d07fe80f';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=d5d07fe80f';
+import { DEEP } from './deep.js?v=d5d07fe80f';
+import { observations } from './issues.js?v=d5d07fe80f';
+import { openWriteup } from './writeup.js?v=d5d07fe80f';
+import { LINKS } from './links.js?v=d5d07fe80f';
+import { checkKey, key, review } from './ai.js?v=d5d07fe80f';
+import { chart } from './chart.js?v=d5d07fe80f';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -41,7 +41,15 @@ const setMore = on => { $('more').checked = on; $('vt').hidden = !on; };
 setMore(store.read('more-sources', false) === true);
 $('more').onchange = e => { store.write('more-sources', e.target.checked); setMore(e.target.checked); };
 $('vt-key').value = vtKey.get() ?? '';
-$('vt-key').onchange = e => { const k = e.target.value.trim(); if (/^[0-9a-f]{64}$/.test(k)) vtKey.set(k); else { vtKey.clear(); if (k) $('problem').textContent = 'That doesn’t look like a VirusTotal key. They’re 64 letters and numbers.'; } };
+const BAD_VT = 'That doesn’t look like a VirusTotal key. They’re 64 letters and numbers.';
+const vtSay = text => { $('vt-status').textContent = text; };
+$('vt-key').onchange = e => { const k = e.target.value.trim(), ok = /^[0-9a-f]{64}$/.test(k); if (ok) vtKey.set(k); else vtKey.clear(); vtSay(k && !ok ? BAD_VT : ''); };
+$('vt-test').onclick = async () => {
+  const k = vtKey.get();
+  if (!k) return vtSay($('vt-key').value.trim() ? BAD_VT : 'Paste your key first.');
+  vtSay('Checking…');
+  try { await testVtKey(k); vtSay('The key works.'); } catch (e) { vtSay(`${e.message}.`); }
+};
 $('search').onsubmit = e => { e.preventDefault(); lookUp(q.value, chosen ?? undefined); };
 for (const b of document.querySelectorAll('.examples button')) b.onclick = () => lookUp(b.textContent);
 addEventListener('keydown', e => {
