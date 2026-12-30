@@ -1,15 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=104d04118d';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=104d04118d';
-import { RELAYED, SOURCES, vtKey } from './sources.js?v=104d04118d';
-import { changes, readOldReport } from './compare.js?v=104d04118d';
-import { detail } from './report.js?v=104d04118d';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=104d04118d';
-import { DEEP } from './deep.js?v=104d04118d';
-import { observations } from './issues.js?v=104d04118d';
-import { openWriteup } from './writeup.js?v=104d04118d';
-import { LINKS } from './links.js?v=104d04118d';
-import { checkKey, key, review } from './ai.js?v=104d04118d';
-import { chart } from './chart.js?v=104d04118d';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=63e2febc7a';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=63e2febc7a';
+import { RELAYED, SOURCES, vtKey } from './sources.js?v=63e2febc7a';
+import { changes, readOldReport } from './compare.js?v=63e2febc7a';
+import { detail } from './report.js?v=63e2febc7a';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=63e2febc7a';
+import { DEEP } from './deep.js?v=63e2febc7a';
+import { observations } from './issues.js?v=63e2febc7a';
+import { openWriteup } from './writeup.js?v=63e2febc7a';
+import { LINKS } from './links.js?v=63e2febc7a';
+import { checkKey, key, review } from './ai.js?v=63e2febc7a';
+import { chart } from './chart.js?v=63e2febc7a';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -329,6 +329,8 @@ function drawCase() {
   if (!file.pins.length) $('pins').append(h('li', {}, 'Nothing pinned yet. Press Pin next to any finding to keep it here.'));
 }
 const redrawAll = () => { if (run) for (const g of new Set([...run.findings.values()].map(f => f.group))) drawGroup(run, g); };
+$('open-help').onclick = () => $('help').showModal();
+$('help-try').onclick = () => { $('help').close(); lookUp('iana.org'); };
 $('open-case').onclick = () => { drawCase(); $('case').showModal(); };
 $('case-name').oninput = e => { file.title = e.target.value; saveCase(); };
 $('case-notes').oninput = e => { file.notes = e.target.value; saveCase(); };

@@ -80,12 +80,12 @@ async function main() {
   // Prefilled links are only reported, for a person to fix in js/links.js.
   const sample = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace' };
   const better = { Mastodon: 'Gargron' }; // the usual sample has no account there
-  const prefilled = new Map(LINKS.map(l => { const term = better[l.name] ?? sample[l.types[0]]; return [fill(l.url, { q: term, c: 'Cloudflare' }), { name: l.name, term }]; }));
+  const prefilled = new Map(LINKS.map(l => { const term = better[l.name] ?? sample[l.types[0]]; return [fill(l.url, { q: term, c: 'Cloudflare' }), { name: l.name, term, login: l.login }]; }));
   for (const [url, v] of await check(prefilled.keys())) {
-    const { name, term } = prefilled.get(url);
+    const { name, term, login } = prefilled.get(url);
     // OpenPGP answers 404 when there's simply no key for the address.
     if (v.gone && name !== 'OpenPGP keys') console.log(`::warning::Prefilled link may be broken: ${name} ${url}`);
-    else if (lostSearch(url, v.final, term)) console.log(`::warning::Prefilled link may drop the search: ${name} ${url} -> ${v.final}`);
+    else if (!login && lostSearch(url, v.final, term)) console.log(`::warning::Prefilled link may drop the search: ${name} ${url} -> ${v.final}`);
   }
 }
 

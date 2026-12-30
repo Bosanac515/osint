@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=104d04118d">
-<script type="module" src="js/app.js?v=104d04118d"></script>
+<link rel="stylesheet" href="style.css?v=63e2febc7a">
+<script type="module" src="js/app.js?v=63e2febc7a"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -26,6 +26,7 @@
       <button type="button" id="open-scope">Scope <span id="scope-state"></span></button>
       <button type="button" id="open-case">Case file <span id="case-count"></span></button>
       <button type="button" id="open-ai">AI review <span id="ai-state">off</span></button>
+      <button type="button" id="open-help">How to use</button>
     </nav>
   </header>
   <div class="wrap intro">
@@ -102,6 +103,32 @@
   <ul id="pins"></ul>
   <label for="case-notes">Notes</label><textarea id="case-notes" rows="6" maxlength="20000"></textarea>
   <div class="row"><button type="button" class="primary" id="case-export">Download as Markdown</button><button type="button" id="case-clear">Clear case</button></div>
+</dialog>
+
+<dialog id="help" aria-labelledby="help-title">
+  <form method="dialog"><h2 id="help-title" tabindex="-1" autofocus>How to use</h2><button aria-label="Close how to use">Close</button></form>
+  <ol>
+    <li><b>Testing for a client?</b> First add what you’re allowed to test under <b>Scope</b>. Everything else gets marked.</li>
+    <li><b>Look something up.</b> Type a company, domain, email, username, IP address or name, then press Look up. A website address gives the most.</li>
+    <li><b>Read “What stands out”.</b> Open one to see how to confirm it and how to fix it.</li>
+    <li><b>Dig deeper</b> with “Run deep check”: live hosts, open services and lookalike domains.</li>
+    <li><b>Tidy up.</b> Pin what matters. Set aside what isn’t theirs or doesn’t count.</li>
+    <li><b>“Write it up”</b> turns it into a report. Save the raw data to see what changed next time.</li>
+  </ol>
+  <p><button type="button" id="help-try">Try it on iana.org</button></p>
+  <h3>Extras, all optional</h3>
+  <ul>
+    <li><b>Links only:</b> asks no outside service until you click a link.</li>
+    <li><b>More sources:</b> adds urlscan and Microsoft 365 setup. A <a href="https://www.virustotal.com/gui/my-apikey" target="_blank" rel="noopener noreferrer">VirusTotal key</a> adds its results too, but their free key isn’t for business use.</li>
+    <li><b>AI review:</b> suggests what to check or ignore, using your own <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">free Groq key</a>. You see what’s sent first. If you hit the free limit, wait a minute.</li>
+  </ul>
+  <h3>Reading the labels</h3>
+  <ul>
+    <li><b>May contact the target:</b> opening that tool can show up in their logs.</li>
+    <li><b>Code unchanged since:</b> the tool is old. It may still work.</li>
+  </ul>
+  <h3>Stay legal</h3>
+  <p>Looking at public records isn’t the same as testing. Get written permission before you scan or test anything you don’t own. Treat every result as a lead until you’ve confirmed it.</p>
 </dialog>
 
 <dialog id="scope" aria-labelledby="scope-title">

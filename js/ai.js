@@ -1,5 +1,5 @@
 // Optional AI review with the visitor's own free Groq key. Suggests only; app.js never acts on a reply by itself.
-import { tabKey } from './dom.js?v=104d04118d';
+import { tabKey } from './dom.js?v=63e2febc7a';
 
 const API = 'https://api.groq.com/openai/v1';
 // shortcut: one fixed model, change it here if Groq retires it
