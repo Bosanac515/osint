@@ -53,7 +53,6 @@ export const LINKS = [
 
   // Email
   T('email', 'Breaches', 'Have I Been Pwned', 'Which breaches include this address', 'https://haveibeenpwned.com/account/{q}'),
-  T('email', 'Reputation', 'EmailRep', 'Whether the address looks risky', 'https://emailrep.io/{q}'),
   T('email', 'Footprint', 'Epieos', 'Accounts tied to the address', 'https://epieos.com/?q={q}&t=email', 'freemium'),
   T('email', 'Footprint', 'GitHub commits', 'Public commits made with it', 'https://github.com/search?type=commits&q=author-email%3A{q}', 'login'),
   T('email', 'Footprint', 'OpenPGP keys', 'Public encryption keys', 'https://keys.openpgp.org/search?q={q}'),

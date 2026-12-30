@@ -7,7 +7,7 @@ const SKIP_CATEGORY = new Set(['Dating', 'People Search Engines', 'Telephone Num
 const SKIP_GROUP = new Set(['Property Records', 'Birth Records', 'Death Records', 'US Voter Records', 'Android/Apps']);
 const SKIP_NAME = /thatsthem|email to address|breach\.vip|mailscrap|voter|salary|sex offender|mugshot|inmate|most wanted|criminal search|crimereports|epstein|osint industries|fb email|fb identify|recover fb|nsfw|melissadata/i;
 
-const usable = n => n.type === 'url' && /^https:\/\//.test(n.url) && !/\.onion(\/|$)/.test(n.url)
+const usable = n => n.type === 'url' && /^https:\/\//.test(n.url) && !/[<>{}]|%3C|%7B/i.test(n.url) && !/\.onion(\/|$)/.test(n.url)
   && ['live', 'degraded'].includes(n.status) && !n.deprecated && n.description;
 
 const tools = new Map();
