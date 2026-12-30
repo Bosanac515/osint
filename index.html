@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'self' https://www.wikidata.org https://data.sec.gov https://api.gleif.org https://api.github.com https://cloudflare-dns.com https://login.microsoftonline.com https://crt.sh https://api.certspotter.com https://api.hackertarget.com https://anubisdb.com https://haveibeenpwned.com https://stat.ripe.net https://internetdb.shodan.io https://ipwho.is https://gitlab.com https://registry.npmjs.org https://dev.to https://hacker-news.firebaseio.com https://public.api.bsky.app https://keybase.io https://rdap.verisign.com https://rdap.publicinterestregistry.org https://rdap.identitydigital.services https://pubapi.registry.google https://rdap.nic.gov https://rdap.nic.bank https://rdap.nic.biz https://rdap.ca.fury.ca https://rdap.registry.cloud https://rdap.nic.fr https://rdap.nixiregistry.in https://rdap.sidn.nl https://rdap.radix.host https://rdap.nominet.uk https://rdap.centralnic.com https://rdap.cctld.au https://api.groq.com">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2230">
+<title>BosaTek OSINT</title>
+<meta name="description" content="One search for public information on a company, domain, email, username or IP address, plus a checked directory of free research tools. No accounts, no tracking.">
+<link rel="canonical" href="https://osint.bosatek.com/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#q">Skip to search</a>
+<div class="hero">
+  <canvas id="chart" aria-hidden="true"></canvas>
+  <header class="bar wrap">
+    <a class="brand" id="home" href="./">BosaTek OSINT</a>
+    <nav>
+      <a href="#directory">Tools</a>
+      <button type="button" id="open-case">Case file <span id="case-count"></span></button>
+      <button type="button" id="open-ai">AI review <span id="ai-state">off</span></button>
+    </nav>
+  </header>
+  <div class="wrap intro">
+    <h1>Look up a company, a domain or a name.</h1>
+    <p class="lede">One search asks the public record and lines up the right tools. This site keeps no log of what you look for.</p>
+  </div>
+  <form id="search" class="wrap" autocomplete="off" novalidate>
+    <div class="field">
+      <label class="hidden" for="q">What do you want to look up?</label>
+      <input id="q" type="text" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Company, domain, email or IP" aria-describedby="problem">
+      <kbd aria-hidden="true">Ctrl K</kbd>
+      <button class="primary" type="submit">Look up</button>
+    </div>
+    <p id="problem" role="alert"></p>
+    <div class="options">
+      <fieldset id="types"><legend>Search as</legend></fieldset>
+      <label class="check"><input type="checkbox" id="quiet"> <span>Links only <small>Asks no outside service until you click something</small></span></label>
+    </div>
+    <p class="examples">Try <button type="button">Cloudflare</button><button type="button">iana.org</button><button type="button">8.8.8.8</button></p>
+  </form>
+</div>
+
+<main id="results" class="wrap" hidden tabindex="-1" aria-label="Results">
+  <div class="title"><h2 id="subject"></h2><p id="progress" role="status"></p><button type="button" class="ai" id="run-ai">Review with AI</button></div>
+  <ul id="ledger" aria-label="Services asked"></ul>
+  <div class="columns">
+    <div id="findings"></div>
+    <aside aria-label="Open in another tool">
+      <h3>Open elsewhere</h3>
+      <label class="check"><input type="checkbox" id="hide-touch"> <span>Hide tools that may contact the target</span></label>
+      <div id="links"></div>
+    </aside>
+  </div>
+</main>
+
+<section id="directory" class="wrap" aria-labelledby="dir-title">
+  <h2 id="dir-title">All tools</h2>
+  <p id="dir-note"></p>
+  <div class="dir-controls">
+    <label class="hidden" for="dir-q">Filter tools</label>
+    <input id="dir-q" type="search" placeholder="Filter by name or purpose" autocomplete="off">
+    <label class="hidden" for="dir-cat">Category</label>
+    <select id="dir-cat"><option value="">Every category</option></select>
+    <label class="check"><input type="checkbox" id="dir-passive"> <span>Passive only</span></label>
+    <label class="check"><input type="checkbox" id="dir-free"> <span>Free</span></label>
+    <label class="check"><input type="checkbox" id="dir-open"> <span>No login</span></label>
+  </div>
+  <p id="dir-count" role="status"></p>
+  <ul id="dir-list"></ul>
+  <button type="button" id="dir-more" hidden>Show more</button>
+</section>
+
+<footer class="wrap">
+  <p>Public sources only. Look up what you have permission to research, and check a result before you rely on it.</p>
+  <p>Tool list based on the <a href="https://github.com/lockfale/OSINT-Framework" target="_blank" rel="noopener noreferrer">OSINT Framework</a> by Justin Nordine. <a href="https://github.com/Bosanac515/osint" target="_blank" rel="noopener noreferrer">Source code</a></p>
+</footer>
+
+<dialog id="case" aria-labelledby="case-title">
+  <form method="dialog"><h2 id="case-title">Case file</h2><button aria-label="Close case file">Close</button></form>
+  <p>Saved in this browser only, on this device.</p>
+  <label for="case-name">Case name</label><input id="case-name" maxlength="120" autocomplete="off">
+  <ul id="pins"></ul>
+  <label for="case-notes">Notes</label><textarea id="case-notes" rows="6" maxlength="20000"></textarea>
+  <div class="row"><button type="button" class="primary" id="case-export">Download as Markdown</button><button type="button" id="case-clear">Clear case</button></div>
+</dialog>
+
+<dialog id="ai" aria-labelledby="ai-title">
+  <form method="dialog"><h2 id="ai-title">AI review</h2><button aria-label="Close AI review">Close</button></form>
+  <div id="ai-key">
+    <p>Add your own free Groq key and AI can point out likely false positives and suggest what to open next. It only adds notes. You decide what to keep.</p>
+    <form id="key-form">
+      <label for="key">Groq API key</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…" aria-describedby="key-problem">
+      <button class="primary" type="submit">Turn on AI review</button>
+    </form>
+    <p id="key-problem" role="alert"></p>
+    <p>The key stays in this tab, goes only to Groq, and is gone when you close the tab. <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a free key from Groq</a></p>
+  </div>
+  <div id="ai-send" hidden>
+    <p id="ai-scope"></p>
+    <label class="check"><input type="checkbox" id="ai-hide" checked> <span>Swap the target’s name for a stand-in <small>Other names in the findings are still sent. Read it through before you send.</small></span></label>
+    <h3>Exactly what Groq will receive</h3>
+    <pre id="ai-preview" tabindex="0"></pre>
+    <p id="ai-problem" role="alert"></p>
+    <div class="row"><button type="button" class="ai" id="ai-go">Send to Groq</button><button type="button" id="key-forget">Forget my key</button></div>
+  </div>
+</dialog>
+<noscript><p class="wrap">This site runs entirely in your browser, so it needs JavaScript turned on.</p></noscript>
+</body>
+</html>
