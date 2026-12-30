@@ -1,15 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=1781c003ba';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=1781c003ba';
-import { RELAYED, SOURCES, vtKey } from './sources.js?v=1781c003ba';
-import { changes, readOldReport } from './compare.js?v=1781c003ba';
-import { detail } from './report.js?v=1781c003ba';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=1781c003ba';
-import { DEEP } from './deep.js?v=1781c003ba';
-import { observations } from './issues.js?v=1781c003ba';
-import { openWriteup } from './writeup.js?v=1781c003ba';
-import { LINKS } from './links.js?v=1781c003ba';
-import { checkKey, key, review } from './ai.js?v=1781c003ba';
-import { chart } from './chart.js?v=1781c003ba';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=104d04118d';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=104d04118d';
+import { RELAYED, SOURCES, vtKey } from './sources.js?v=104d04118d';
+import { changes, readOldReport } from './compare.js?v=104d04118d';
+import { detail } from './report.js?v=104d04118d';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=104d04118d';
+import { DEEP } from './deep.js?v=104d04118d';
+import { observations } from './issues.js?v=104d04118d';
+import { openWriteup } from './writeup.js?v=104d04118d';
+import { LINKS } from './links.js?v=104d04118d';
+import { checkKey, key, review } from './ai.js?v=104d04118d';
+import { chart } from './chart.js?v=104d04118d';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {

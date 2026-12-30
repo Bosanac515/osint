@@ -1,5 +1,5 @@
 // The scope guard: sorts what was found into in scope, needs confirming, or out. When unsure it never says "in".
-import { hostOf, ipOf } from './lib.js?v=1781c003ba';
+import { hostOf, ipOf } from './lib.js?v=104d04118d';
 
 const number = ip => {
   if (!ip.includes(':')) return ip.split('.').reduce((n, part) => n * 256n + BigInt(part), 0n);
