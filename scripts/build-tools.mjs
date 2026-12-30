@@ -7,6 +7,9 @@ const SKIP_CATEGORY = new Set(['Dating', 'People Search Engines', 'Telephone Num
 const SKIP_GROUP = new Set(['Property Records', 'Birth Records', 'Death Records', 'US Voter Records', 'Android/Apps']);
 const SKIP_NAME = /thatsthem|email to address|breach\.vip|mailscrap|voter|salary|sex offender|mugshot|inmate|most wanted|criminal search|crimereports|epstein|osint industries|fb email|fb identify|recover fb|nsfw|melissadata/i;
 
+// Checked by hand, Dec 2026: closed down, or now redirects somewhere unrelated.
+const GONE = new Set(['https://databases.today/', 'https://www.binaryedge.io/', 'https://fediverse.observer/']);
+
 const usable = n => n.type === 'url' && /^https:\/\//.test(n.url) && !/[<>{}]|%3C|%7B/i.test(n.url) && !/\.onion(\/|$)/.test(n.url)
   && ['live', 'degraded'].includes(n.status) && !n.deprecated && n.description;
 
@@ -14,7 +17,7 @@ const tools = new Map();
 (function walk(node, path) {
   const [, category, ...groups] = path;
   const group = groups.join('/');
-  if (usable(node) && !SKIP_CATEGORY.has(category) && ![...SKIP_GROUP].some(g => group.startsWith(g)) && !SKIP_NAME.test(node.name)) {
+  if (usable(node) && !GONE.has(node.url) && !SKIP_CATEGORY.has(category) && ![...SKIP_GROUP].some(g => group.startsWith(g)) && !SKIP_NAME.test(node.name)) {
     if (!tools.has(node.url)) tools.set(node.url, {
       name: node.name.replace(/\s*\((T|D|R|M|R\$|\$)\)\s*$/, ''),
       url: node.url,

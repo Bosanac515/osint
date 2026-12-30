@@ -351,9 +351,12 @@ test('link check: sold domains and abandoned tools', () => {
   assert.ok(sold('https://tool.test/', 'https://tool.test/', '<script>window.location.href="/lander"</script>'));
   assert.ok(!sold('https://tool.test/', 'https://tool.test/', '<a href="https://sedoparking.com/">how parking scams work</a>'));
   assert.ok(movedAway('https://old.test/a', 'https://new.example/') && !movedAway('https://tool.test/', 'https://www.tool.test/x') && !movedAway('https://tool.test/', undefined));
-  assert.ok(lostSearch('https://t.test/s?q=Ada%20Lovelace', 'https://t.test/', 'Ada Lovelace'));
-  assert.ok(!lostSearch('https://t.test/s?q=Ada%20Lovelace', 'https://t.test/login?next=%2Fs%3Fq%3DAda%2520Lovelace'.replace('%2520', '%20'), 'Ada Lovelace'));
-  assert.ok(!lostSearch('https://t.test/s?q=a', 'https://t.test/search?q=Ada+Lovelace&x=100%', 'Ada Lovelace'));
+  const lost = final => lostSearch('https://t.test/s/find?q=Ada%20Lovelace', final, 'Ada Lovelace');
+  assert.ok(lost('https://t.test/') && lost('https://t.test/auth/login'));
+  assert.ok(!lost('https://t.test/login?next=%2Fs%3Fq%3DAda%2520Lovelace')); // encoded twice
+  assert.ok(!lost('https://t.test/s/find?q=Ada+Lovelace&x=100%'));
+  assert.ok(!lost('https://t.test/profile/ada')); // a smart redirect to the result
+  assert.ok(!lostSearch('https://t.test/s/#/q=Ada', 'https://t.test/s/', 'Ada'));
   assert.equal(repoOf('https://github.com/a/b.c/'), 'a/b.c');
   assert.equal(repoOf('https://github.com/a/b/wiki'), undefined);
   const now = Date.parse('2026-12-30');

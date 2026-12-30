@@ -16,8 +16,16 @@ export const sold = (url, final, html) => !SELLERS.test(new URL(url).hostname) &
 const siteOf = url => new URL(url).hostname.split('.').slice(-2).join('.');
 /** Automation can't tell a rename from a takeover, so these are listed for a person to look at. */
 export const movedAway = (url, final) => !!final && siteOf(url) !== siteOf(final);
-/** A shortcut that redirects somewhere without the search term has probably stopped working. */
-export const lostSearch = (url, final, term) => !!final && final !== url && !decodeURIComponent(final.replace(/%(?![0-9a-f]{2})/gi, '%25').replaceAll('+', ' ')).toLowerCase().includes(term.toLowerCase());
+/** A shortcut that lands on a login page or a parent page, without the search term, has probably stopped working. */
+export const lostSearch = (url, final, term) => {
+  if (!final) return false;
+  let text = final; // redirects often encode the term twice
+  for (let prev; prev !== text;) { prev = text; text = text.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); }
+  if (text.replaceAll('+', ' ').toLowerCase().includes(term.toLowerCase())) return false;
+  const to = new URL(final).pathname;
+  // fetch() drops the #fragment, so compare without it
+  return /log-?in|sign-?in/i.test(to) || (final.split('#')[0] !== url.split('#')[0] && new URL(url).pathname.startsWith(to));
+};
 export const repoOf = url => url.match(/^https:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+?)\/?$/)?.[1];
 export const staleNote = (repo, now = Date.now()) => (repo.archived ? 'Archived by its author'
   : now - Date.parse(repo.pushed_at) > 3 * 365 * 864e5 ? `Code unchanged since ${repo.pushed_at.slice(0, 4)}` : undefined);

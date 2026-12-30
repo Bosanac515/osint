@@ -45,7 +45,7 @@ export const LINKS = [
   T('domain', 'Exposure', 'grep.app', 'Fast search over public repositories', 'https://grep.app/search?q={q}'),
   T('domain', 'Exposure', 'Postman', 'Public API collections', 'https://www.postman.com/search?q={q}'),
   T('domain', 'Exposure', 'GrayhatWarfare', 'Files in open cloud buckets', 'https://buckets.grayhatwarfare.com/files?keywords={q}', 'login freemium'),
-  T('domain', 'Exposure', 'LeakIX', 'Known misconfigurations', 'https://leakix.net/domain/{q}', 'freemium'),
+  T('domain', 'Exposure', 'LeakIX', 'Known misconfigurations', 'https://leakix.net/domain/{q}', 'freemium login'),
   T('domain', 'Reputation', 'VirusTotal', 'Reputation, subdomains and related files', 'https://www.virustotal.com/gui/domain/{q}'),
   T('domain', 'Reputation', 'AlienVault OTX', 'Threat reports that name it', 'https://otx.alienvault.com/indicator/domain/{q}'),
   T('domain', 'Email', 'Hunter', 'Public addresses and their format', 'https://hunter.io/search/{q}', 'login freemium'),
