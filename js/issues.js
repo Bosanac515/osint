@@ -16,6 +16,7 @@ export const ISSUES = {
   'spf-many': { p: 'Low', title: 'The approved sender list may fail', why: 'SPF allows 10 lookups. Past that, receivers can treat the whole record as broken.', check: 'Count the lookups with an SPF checker.', fix: 'Remove senders that are no longer used.' },
   'dkim-weak': { p: 'Low', title: 'An email signing key is short', why: 'A 1024-bit key is below today’s 2048-bit recommendation.', check: 'Read the DKIM record.', fix: 'Replace it with a 2048-bit key.' },
   expiring: { p: 'Low', title: 'The domain registration ends soon', why: 'If a registration lapses, someone else can register the domain and receive its email.', check: 'Confirm that auto-renew is on.', fix: 'Renew it and turn on auto-renew.' },
+  direct: { p: 'Note', title: 'Some hosts aren’t behind the CDN', why: 'Other hosts here are shielded by a content delivery network. These answer directly, so traffic to them skips its filters.', check: 'See whether they serve the same site as the shielded ones.', fix: 'Route them through the CDN, or limit who can connect.' },
   remote: { p: 'Note', title: 'Sign-in and remote access hosts are easy to find', why: 'These are normal to have, and they’re the first places attackers try stolen passwords.', check: 'Check for multi-factor sign-in and current software, if in scope.', fix: 'Require multi-factor sign-in and keep them patched.' },
   incident: { p: 'Note', title: 'A cybersecurity incident was reported to the SEC', why: 'The company told investors about an incident in an 8-K filing.', check: 'Read the filing for the systems and dates involved.', fix: '' },
   breach: { p: 'Note', title: 'This service has been breached before', why: 'Have I Been Pwned lists a past breach of accounts on this domain’s own service.', check: 'Read what was exposed and when.', fix: 'Reset affected passwords if that hasn’t been done.' },
@@ -26,7 +27,7 @@ const RANK = ['High', 'Medium', 'Low', 'Note'];
 /** Groups the findings still in play by what they mean, most urgent first. */
 export function observations(findings, dismissed = new Set()) {
   const byIssue = new Map();
-  for (const f of findings) if (!f.aside) for (const id of f.issues ?? []) byIssue.set(id, [...(byIssue.get(id) ?? []), f]);
+  for (const f of findings) if (!f.aside && f.scope !== 'out') for (const id of f.issues ?? []) byIssue.set(id, [...(byIssue.get(id) ?? []), f]);
   return [...byIssue].filter(([id]) => ISSUES[id] && !dismissed.has(id)).map(([id, evidence]) => ({ id, ...ISSUES[id], evidence }))
     .sort((a, b) => RANK.indexOf(a.p) - RANK.indexOf(b.p) || Object.keys(ISSUES).indexOf(a.id) - Object.keys(ISSUES).indexOf(b.id));
 }

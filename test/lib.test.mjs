@@ -8,6 +8,10 @@ import { DEEP } from '../js/deep.js';
 import { ISSUES, describePort, issuesFromName, observations } from '../js/issues.js';
 import { allObservations, buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toJson, toMarkdown } from '../js/report.js';
 import { toDocx } from '../js/docx.js';
+import { parseScope, scopeOf, scopeOfSubject } from '../js/scope.js';
+import { changes, readOldReport } from '../js/compare.js';
+import { exposure, RELAYED } from '../js/sources.js';
+import relay from '../worker/relay.js';
 import { files, stamped } from '../scripts/stamp.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -210,4 +214,120 @@ test('known-exploited list is present', () => {
 test('scripts carry the current version (if this fails, run `npm run stamp`)', () => {
   for (const f of files) assert.ok(read(f) === stamped(f), f);
   assert.match(read('index.html'), /app\.js\?v=[0-9a-f]{10}"[^]*style\.css\?v=|style\.css\?v=[^]*app\.js\?v=[0-9a-f]{10}"/);
+});
+
+const D = { type: 'domain', value: 'acme.com' };
+const host = (value, ips) => ({ group: 'Subdomains', value, ips });
+
+test('scope: reads every common way of writing it, and says what it could not read', () => {
+  const s = parseScope('acme.com\n*.acme.com # all subdomains\nhttps://shop.test/path\n203.0.113.0/24, 198.51.100.10-20\n10.0.0.1 - 10.0.0.5\n2001:db8::/32', 'mail.acme.com');
+  assert.deepEqual([s.allow.length, s.deny.length, s.bad], [7, 1, []]);
+  assert.deepEqual(parseScope('1.2.3.4/33\n*\n*.*.com\nnot a host\n5.5.5.9-5.5.5.1\n300.1.1.1\nacme').bad.length, 7);
+});
+
+test('scope: strict about names, exclusions win, and mismatches need confirming', () => {
+  const at = (text, f, deny = '') => scopeOf(f, parseScope(text, deny), D);
+  assert.equal(at('acme.com', host('acme.com')), 'in');
+  assert.equal(at('acme.com', host('vpn.acme.com')), 'out');
+  assert.equal(at('*.acme.com', host('vpn.acme.com')), 'in');
+  assert.equal(at('*.acme.com', host('acme.com')), 'out');
+  assert.equal(at('*.acme.com', host('evilacme.com')), 'out');
+  assert.equal(at('*.acme.com', host('acme.com.evil.test')), 'out');
+  assert.equal(at('*.acme.com', host('mail.acme.com'), 'mail.acme.com'), 'out');
+  assert.equal(at('*.acme.com', host('vpn.acme.com', ['9.9.9.9']), '9.9.9.0/24'), 'out');
+  assert.equal(at('*.acme.com\n203.0.113.0/24', host('vpn.acme.com', ['203.0.113.7'])), 'in');
+  assert.equal(at('*.acme.com\n203.0.113.0/24', host('vpn.acme.com', ['8.8.8.8'])), 'check');
+  assert.equal(at('*.acme.com\n203.0.113.0/24', host('other.test', ['203.0.113.7'])), 'check');
+  assert.equal(at('203.0.113.0/24', host('vpn.acme.com')), 'check');
+  assert.equal(at('203.0.113.0/24', host('vpn.acme.com', ['203.0.113.7'])), 'in');
+  assert.equal(at('203.0.113.0/24', host('vpn.acme.com', ['203.0.114.0'])), 'out');
+  assert.equal(at('2001:db8::/32', host('x.acme.com', ['2001:db8:0:1::5'])), 'in');
+  assert.equal(at('2001:db8::/32', host('x.acme.com', ['2001:db9::1'])), 'out');
+  assert.equal(at('0.0.0.0/0', host('x.acme.com', ['2001:db8::1'])), 'out');
+  const service = { group: 'Exposed services', value: '203.0.113.7 port 22', ips: ['203.0.113.7'], hosts: ['a.acme.com', 'b.test'] };
+  assert.equal(at('*.acme.com', service), 'check');
+  assert.equal(at('', host('acme.com')), null);
+  assert.equal(at('acme.com', { group: 'Mail', value: 'No DMARC record' }), null);
+  assert.equal(scopeOfSubject({ type: 'ip', value: '8.8.8.8' }, parseScope('acme.com')), 'out');
+});
+
+test('scope: out-of-scope findings never reach observations, host lists or AI drafts', () => {
+  const r = run({ scoped: true });
+  r.findings[0].scope = 'out'; r.findings[2].scope = 'check';
+  assert.deepEqual(observations(r.findings).map(o => o.id), ['risky-port']);
+  assert.ok(!hostList([r]).includes('staging'));
+  assert.ok(!draftRequest([{ ...r, findings: r.findings.filter(f => f.scope) }], L.makeRedactor([])).includes('nonprod'));
+  const md = toMarkdown(report([r]));
+  assert.ok(md.includes('## Outside the agreed scope') && md.includes('## Confirm with the client before testing') && md.split('staging.acme.com: ').length === 1, md);
+});
+
+test('comparing: finds real changes and ignores sources that did not run both times', () => {
+  const src = (...ok) => ok.map(name => ({ name, text: '3 found' }));
+  const f = (group, value, sources, extra) => ({ group, value, note: '', sources, ...extra });
+  const old = readOldReport(JSON.stringify({ generated: '2026-12-01T00:00:00Z', targets: [{ target: 'acme.com', type: 'domain', sources: [...src('A', 'B'), { name: 'Down', text: 'Took too long to answer' }], findings: [
+    f('Subdomains', 'old.acme.com', ['A']), f('Subdomains', 'viab.acme.com', ['B']), f('Subdomains', 'vpn.acme.com', ['A'], { live: 'Live at 1.1.1.1', ips: ['1.1.1.1'] }), f('Mail', 'DMARC: none', ['A']), f('Registration', '2027-01-01', ['A'], { note: 'Expires' })] }] }));
+  const c = changes(old.targets[0], { sources: [...src('A', 'Down'), { name: 'B', text: 'Answered with error 500' }], findings: [
+    f('Subdomains', 'new.acme.com', ['A']), f('Subdomains', 'fromdown.acme.com', ['Down']), f('Subdomains', 'vpn.acme.com', ['A'], { live: 'Doesn’t resolve', ips: [], dead: true }), f('Mail', 'DMARC: reject', ['A']), f('Registration', '2028-01-01', ['A'], { note: 'Expires' }), f('Tags', 'x', ['A'])] });
+  assert.deepEqual([c.added.map(x => x.value), c.gone.map(x => x.value), c.unsure], [['new.acme.com'], ['old.acme.com'], 2]);
+  assert.deepEqual(c.changed.map(x => [x.what, x.from, x.to]), [['DMARC', 'none', 'reject'], ['Expires', '2027-01-01', '2028-01-01'], ['vpn.acme.com', 'live', 'not live']]);
+  const again = JSON.parse(toJson([run()], '2026-12-01T00:00:00Z'));
+  assert.deepEqual(changes(readOldReport(JSON.stringify(again)).targets[0], run()).added, []);
+  for (const bad of ['x', '{}', '{"targets":[]}', '{"generated":"2026-01-01","targets":[{"target":1}]}', '{"generated":"x","targets":[{"target":"a","findings":[],"sources":[]}]}', 'null']) assert.throws(() => readOldReport(bad), /isn’t a report/, bad);
+});
+
+test('sources behind the relay', () => {
+  const u = L.parseUrlscan({ results: [{ _id: 'a/../b', page: { domain: 'VPN.acme.com', title: '<b>Login</b>', server: 'nginx' }, task: { time: '2026-12-01T00:00:00Z' } }, { page: { domain: 'vpn.acme.com' } }, { page: { domain: 'evil.test' } }, {}] }, 'acme.com');
+  assert.deepEqual(u.map(f => [f.group, f.value]), [['Subdomains', 'vpn.acme.com'], ['Past page scans', '<b>Login</b>']]);
+  assert.ok(u[1].href.endsWith('/a%2F..%2Fb/'));
+  assert.equal(L.parseRealm({ NameSpaceType: 'Federated', AuthURL: 'https://adfs.acme.com/adfs/ls/?x=1' })[0].value, 'adfs.acme.com');
+  assert.deepEqual([L.parseRealm({ NameSpaceType: 'Unknown' }), L.parseRealm({}).length], [[], 0]);
+  const v = L.parseVirusTotal({ data: { attributes: { last_analysis_stats: { malicious: 2, suspicious: 0, harmless: 60, undetected: 30 } } } }, { data: [{ id: 'a.acme.com' }, { id: 'x.test' }] }, 'acme.com');
+  assert.deepEqual(v.map(f => f.value), ['2 of 92 security vendors flag this domain', 'a.acme.com']);
+  assert.deepEqual(L.parseVirusTotal(null, null, 'acme.com'), []);
+  for (const s of RELAYED) assert.match(s.host, /relay/);
+});
+
+test('relay: fixed destinations only, same site only, and no key or detail leaks', async () => {
+  const real = globalThis.fetch, seen = [];
+  let answer = () => new Response('{"ok":1}');
+  globalThis.fetch = async (url, init) => { seen.push([String(url), init]); return answer(); };
+  const env = { LIMIT: { limit: async () => ({ success: true }) } };
+  const call = async (body, { origin = 'https://osint.bosatek.com', method = 'POST', e = env, length } = {}) => {
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    return relay.fetch(new Request('https://osint.bosatek.com/relay', { method, headers: { ...(origin && { origin }), 'content-length': String(length ?? text.length) }, body: method === 'POST' ? text : undefined }), e);
+  };
+  try {
+    const good = { source: 'urlscan', domain: 'acme.com' }, key = 'a'.repeat(64);
+    assert.equal((await call(good)).status, 200);
+    assert.equal(seen[0][0], 'https://urlscan.io/api/v1/search/?size=100&q=page.apexDomain%3Aacme.com');
+    assert.equal(seen[0][1].redirect, 'manual');
+    seen.length = 0;
+    for (const [body, opts, status] of [[good, { method: 'GET' }, 405], [good, { origin: 'https://evil.test' }, 403], [good, { origin: null }, 403], [good, { length: 5000 }, 413], ['nope', {}, 400], ['null', {}, 400],
+      [{ source: 'constructor', domain: 'acme.com' }, {}, 400], [{ source: '__proto__', domain: 'acme.com' }, {}, 400], [{ source: 'https://evil.test', domain: 'acme.com' }, {}, 400],
+      ...['127.0.0.1', 'localhost', 'acme.com/../x', 'acme.com?x', 'a b.com', 'acme.com@evil.test', 'acme.com OR domain:x.com', '', ['acme.com']].map(domain => [{ source: 'virustotal-domain', domain, key }, {}, 400]),
+      [{ source: 'virustotal-domain', domain: 'acme.com', key: 'x\r\nhost: y' }, {}, 401], [good, { e: { LIMIT: { limit: async () => ({ success: false }) } } }, 429]]) assert.equal((await call(body, opts)).status, status, JSON.stringify([body, opts]));
+    assert.equal(seen.length, 0, 'nothing was fetched for a refused request');
+    await call({ source: 'virustotal-domain', domain: 'acme.com', key });
+    assert.equal(seen[0][1].headers['x-apikey'], key);
+    assert.ok(!seen[0][0].includes(key));
+    await call({ ...good, key });
+    assert.equal(seen[1][1].headers['x-apikey'], undefined);
+    for (const [make, status] of [[() => new Response('<html>', { status: 200 }), 502], [() => new Response('secret', { status: 500 }), 502], [() => new Response(null, { status: 302, headers: { location: 'http://10.0.0.1' } }), 502], [() => new Response('{}', { status: 429 }), 429], [() => { throw new Error('acme.com failed'); }, 502]]) {
+      answer = make;
+      const res = await call(good), text = await res.text();
+      assert.equal(res.status, status); assert.ok(!/secret|acme|html>/.test(text), text);
+    }
+    assert.ok(!/console\.|waitUntil|\.put\(/.test(read('worker/relay.js')), 'relay must not log or store');
+  } finally { globalThis.fetch = real; }
+});
+
+test('CDN: ports there are ignored and the hosts are labelled', async () => {
+  const real = globalThis.fetch;
+  const seenPorts = { ports: [22, 3389], tags: [], vulns: [], hostnames: [], cpes: [] };
+  globalThis.fetch = async url => new Response(JSON.stringify(String(url).includes('internetdb') ? seenPorts : { data: { asns: [{ asn: 1, holder: /192\.0\.2\.1$/.test(url) ? 'CLOUDFLARENET - Cloudflare, Inc.' : 'AMAZON-02 - Amazon.com, Inc.' }], resource: 'x' } }));
+  try {
+    const out = await exposure(new Map([['192.0.2.1', ['www.acme.com']], ['192.0.2.2', ['cdn.acme.com']], ['192.0.2.3', ['vpn.acme.com']]]), undefined, () => {}, new Map([['192.0.2.2', 'Amazon CloudFront']]));
+    assert.deepEqual(out.filter(f => f.group === 'Exposed services').map(f => f.value), ['192.0.2.3 port 22', '192.0.2.3 port 3389']);
+    assert.deepEqual(out.filter(f => f.annotate).map(f => [f.value, f.behind, f.issues.length]), [['www.acme.com', 'Cloudflare', 0], ['cdn.acme.com', 'Amazon CloudFront', 0], ['vpn.acme.com', undefined, 1]]);
+  } finally { globalThis.fetch = real; }
 });

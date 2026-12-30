@@ -1,19 +1,21 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { describePort } from './issues.js?v=32412a9f36';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseSec, servicesFrom } from './lib.js?v=32412a9f36';
+import { tabKey } from './dom.js?v=8c0f776c2b';
+import { describePort } from './issues.js?v=8c0f776c2b';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=8c0f776c2b';
 
 const MAX_BYTES = 15e6;
 
 /** GET with no cookies, no referrer, a deadline and a size cap. `allow` lists non-200 statuses the caller handles. */
-export async function get(url, { signal, as = 'json', wait = 20000, headers, allow = [] } = {}) {
+export async function get(url, { signal, as = 'json', wait = 20000, headers, body, allow = [] } = {}) {
   let res;
   try {
-    res = await fetch(url, { headers, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.any([AbortSignal.timeout(wait), ...(signal ? [signal] : [])]) });
+    res = await fetch(url, { method: body ? 'POST' : 'GET', body, headers, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.any([AbortSignal.timeout(wait), ...(signal ? [signal] : [])]) });
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new Error(e.name === 'TimeoutError' ? 'Took too long to answer' : 'Didn’t answer');
   }
   if (allow.includes(res.status)) return null;
+  if (res.status === 401) throw new Error('That key was rejected');
   if (res.status === 429 || res.status === 403) throw new Error('Too many lookups from your connection, try again later');
   if (!res.ok) throw new Error(`Answered with error ${res.status}`);
   const chunks = [];
@@ -48,7 +50,7 @@ const MAX_IPS = 60;
 let kev; // CISA's known-exploited list, copied into this site weekly
 
 /** Looks up what Shodan has already seen on each address, then ranks possible CVEs by how likely they are to be used. */
-export async function exposure(ips, signal, tell = () => {}) {
+export async function exposure(ips, signal, tell = () => {}, cdn = new Map()) {
   const list = [...ips.keys()].slice(0, MAX_IPS), queue = [...list], out = [], owners = new Map(), cves = new Map();
   let done = 0, failed = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
@@ -58,7 +60,7 @@ export async function exposure(ips, signal, tell = () => {}) {
           get(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`, { signal, allow: [404] }),
           get(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${encodeURIComponent(ip)}`, { signal }),
         ]);
-        const owner = net.data.asns[0]?.holder ?? 'Unknown network', shared = SHARED.test(owner) || !!seen?.tags?.includes('cdn');
+        const owner = cdn.get(ip) ?? net.data.asns[0]?.holder?.replace(/^\S+ - /, '').replace(/,? (inc|llc|ltd|corp|co)\.?$/i, '') ?? 'Unknown network', shared = cdn.has(ip) || SHARED.test(owner) || !!seen?.tags?.includes('cdn');
         const entry = owners.get(owner) ?? { ips: [], hosts: new Set(), shared };
         entry.ips.push(ip); for (const h of ips.get(ip)) entry.hosts.add(h);
         owners.set(owner, entry);
@@ -66,7 +68,7 @@ export async function exposure(ips, signal, tell = () => {}) {
           const where = ips.get(ip).slice(0, 3).join(', ');
           for (const port of seen.ports.filter(p => p !== 80 && p !== 443)) {
             const { name, issues } = describePort(port);
-            out.push({ group: 'Exposed services', value: `${ip} port ${port}`, note: [name, where].filter(Boolean).join(' on '), issues, href: `https://www.shodan.io/host/${encodeURIComponent(ip)}` });
+            out.push({ group: 'Exposed services', value: `${ip} port ${port}`, note: [name, where].filter(Boolean).join(' on '), issues, ips: [ip], hosts: ips.get(ip), href: `https://www.shodan.io/host/${encodeURIComponent(ip)}` });
           }
           for (const id of seen.vulns) cves.set(id, [...(cves.get(id) ?? []), ip]);
         }
@@ -75,11 +77,13 @@ export async function exposure(ips, signal, tell = () => {}) {
     }
   }));
   if (list.length && failed === list.length) throw new Error('Didn’t answer');
-  for (const [owner, o] of owners) out.push({ group: 'Network', value: owner, note: `${o.ips.length} address${o.ips.length === 1 ? '' : 'es'}${o.hosts.size ? ` for ${o.hosts.size} host${o.hosts.size === 1 ? '' : 's'}` : ''}${o.shared ? '. Shared network, so its ports and versions were ignored' : ''}` });
-  return [...out, ...await rankCves(cves, signal)];
+  const anyShared = [...owners.values()].some(o => o.shared);
+  for (const [owner, o] of owners) for (const value of o.hosts) out.push({ annotate: true, group: 'Subdomains', value, behind: o.shared ? owner : undefined, issues: anyShared && !o.shared ? ['direct'] : [] });
+  for (const [owner, o] of owners) out.push({ shared: o.shared, hosts: [...o.hosts], group: 'Network', value: owner, note: `${o.ips.length} address${o.ips.length === 1 ? '' : 'es'}${o.hosts.size ? ` for ${o.hosts.size} host${o.hosts.size === 1 ? '' : 's'}` : ''}${o.shared ? '. Shared network, so its ports and versions were ignored' : ''}` });
+  return [...out, ...await rankCves(cves, signal, ips)];
 }
 
-async function rankCves(cves, signal) {
+async function rankCves(cves, signal, hosts) {
   if (!cves.size) return [];
   kev ??= await (await fetch('data/kev.json')).json();
   const ids = [...cves.keys()], scores = new Map();
@@ -91,7 +95,7 @@ async function rankCves(cves, signal) {
     .sort((a, b) => !!b.known - !!a.known || b.score - a.score);
   const matter = rows.filter(r => r.known || r.score >= 0.5), rest = rows.length - matter.length;
   return [...matter.map(r => ({
-    group: 'Possible vulnerabilities', value: r.id, href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(r.id)}`, issues: [r.known ? 'kev' : 'cve-likely'],
+    group: 'Possible vulnerabilities', value: r.id, href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(r.id)}`, issues: [r.known ? 'kev' : 'cve-likely'], ips: r.ips, hosts: [...new Set(r.ips.flatMap(ip => hosts?.get(ip) ?? []))],
     note: [r.known && `${r.known}, used in real attacks`, r.score && `${Math.round(r.score * 100)}% chance of attack in 30 days`, `matched by version on ${r.ips.slice(0, 3).join(', ')}`].filter(Boolean).join('; '),
   })), ...(rest ? [{ group: 'Possible vulnerabilities', value: `${rest} lower-risk match${rest === 1 ? '' : 'es'}`, note: 'Matched by version only, and unlikely to be attacked soon' }] : [])];
 }
@@ -138,6 +142,19 @@ const profile = (id, name, host, url, page, exists) => ({
   run: async ({ value, signal }) => (exists(await get(url(encodeURIComponent(value)), { signal, allow: [404, 400] }), value)
     ? [{ group: 'Accounts with this name', value: name, note: 'Same name doesn’t prove it’s the same person', href: page(encodeURIComponent(value)) }] : []),
 });
+
+const relay = (source, domain, signal, key) => get('relay', { signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source, domain, key }), allow: [404] });
+export const vtKey = tabKey('virustotal-key');
+
+/** Extra sources that refuse browsers. They run only when the visitor turns on "More sources". */
+export const RELAYED = [
+  { id: 'urlscan', name: 'urlscan.io', host: 'urlscan.io, through this site’s relay', types: ['domain'], run: async ({ value, signal }) => parseUrlscan(await relay('urlscan', value, signal) ?? {}, value) },
+  { id: 'realm', name: 'Microsoft 365 setup', host: 'login.microsoftonline.com, through this site’s relay', types: ['domain'], run: async ({ value, signal }) => parseRealm(await relay('microsoft', value, signal) ?? {}) },
+  { id: 'virustotal', name: 'VirusTotal', host: 'www.virustotal.com, through this site’s relay', types: ['domain'], needs: vtKey, run: async ({ value, signal }) => {
+    const [info, names] = await Promise.all(['virustotal-domain', 'virustotal-names'].map(s => relay(s, value, signal, vtKey.get())));
+    return parseVirusTotal(info, names, value);
+  } },
+];
 
 export const SOURCES = [
   { id: 'wikidata', name: 'Wikidata', host: 'www.wikidata.org', types: ['company'], run: wikidata },

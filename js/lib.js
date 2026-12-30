@@ -7,14 +7,14 @@ const TWO_PART = /\.(?:(?:co|org|ac|gov|net|ltd|plc|nhs|sch)\.uk|(?:com|net|org|
 
 export const TYPES = ['company', 'domain', 'email', 'username', 'ip', 'person'];
 
-function hostOf(text) {
+export function hostOf(text) {
   try {
     const host = new URL(text.includes('://') ? text : 'http://' + text).hostname.toLowerCase().replace(/\.$/, '');
     return HOST.test(host) ? host : null;
   } catch { return null; }
 }
 
-function ipOf(text) {
+export function ipOf(text) {
   const t = text.replace(/^\[|\]$/g, '');
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(t)) return t.split('.').every(n => +n < 256 && String(+n) === n) ? t : null;
   if (!/^[0-9a-f:.]+$/i.test(t) || !t.includes(':')) return null;
@@ -233,6 +233,31 @@ export function lookalikes(root) {
   for (const w of ['login', 'mail', 'support', 'secure', 'portal', 'hr', 'it', 'help']) { add(`${label}-${w}`); add(`${w}-${label}`); add(label + w); }
   for (const tld of ['com', 'net', 'org', 'co', 'io', 'us', 'info', 'biz', 'online', 'app', 'cloud']) if (tld !== end) out.add(`${label}.${tld}`);
   return [...out].slice(0, 160);
+}
+
+// --- Sources that come through the relay ---
+
+export function parseUrlscan(json, root) {
+  const latest = new Map();
+  for (const r of json.results ?? []) {
+    const host = String(r.page?.domain ?? '').toLowerCase();
+    if (inScope(host, root) && !latest.has(host)) latest.set(host, r); // newest first
+  }
+  const rows = [...latest];
+  return [...rows.map(([value]) => ({ group: 'Subdomains', value, kind: 'domain' })),
+    ...rows.slice(0, 12).map(([host, r]) => ({ group: 'Past page scans', value: String(r.page.title || host).slice(0, 120), note: [host, r.page.server && `runs ${String(r.page.server).slice(0, 60)}`, `scanned ${day(r.task?.time)}`].filter(Boolean).join('; '), href: `https://urlscan.io/result/${encodeURIComponent(r._id)}/` }))];
+}
+
+export function parseRealm(json) {
+  const login = json.NameSpaceType === 'Federated' && hostOf(String(json.AuthURL ?? ''));
+  return login ? [{ group: 'Services in use', value: login, note: 'Handles their Microsoft 365 sign-ins', kind: 'domain' }]
+    : json.NameSpaceType === 'Managed' ? [{ group: 'Services in use', value: 'Microsoft 365 sign-in', note: `Microsoft checks the passwords itself${json.FederationBrandName ? `. Listed as ${String(json.FederationBrandName).slice(0, 80)}` : ''}` }] : [];
+}
+
+export function parseVirusTotal(info, names, root) {
+  const s = info?.data?.attributes?.last_analysis_stats ?? {}, bad = (s.malicious ?? 0) + (s.suspicious ?? 0), all = Object.values(s).reduce((a, b) => a + Number(b), 0);
+  return [...(all ? [{ group: 'Reputation', value: bad ? `${bad} of ${all} security vendors flag this domain` : 'No security vendor flags this domain', note: bad ? 'One or two flags are often mistakes' : `Checked against ${all}`, href: `https://www.virustotal.com/gui/domain/${root}` }] : []),
+    ...parseHostList((names?.data ?? []).map(d => d.id), root)];
 }
 
 // --- Email format finder ----------------------------------------------------------------

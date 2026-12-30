@@ -1,11 +1,13 @@
 // Turns lookups into a report. One list of blocks feeds every format, so Word, PDF and Markdown always say the same thing.
-import { ISSUES, observations } from './issues.js?v=32412a9f36';
+import { ISSUES, observations } from './issues.js?v=8c0f776c2b';
 
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const list = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
-const inPlay = run => run.findings.filter(f => !f.aside);
+const inPlay = run => run.findings.filter(f => !f.aside && f.scope !== 'out');
 const hostsOf = run => inPlay(run).filter(f => f.group === 'Subdomains').sort((a, b) => a.value.localeCompare(b.value));
-const detail = f => [f.live, f.note].filter(Boolean).join('. ');
+export const detail = f => [f.scope === 'check' && 'Confirm it’s in scope', f.live, f.behind && `Behind ${f.behind}`, f.note].filter(Boolean).join('. ');
+const shielded = run => inPlay(run).filter(f => f.group === 'Network' && f.shared && f.hosts?.length);
+const changeLines = c => [...c.added.map(f => `New: ${f.value} (${f.group.toLowerCase()})`), ...c.gone.map(f => `Gone: ${f.value} (${f.group.toLowerCase()})`), ...c.changed.map(x => `Changed: ${x.what}, from ${x.from} to ${x.to}`)];
 
 /** Merges the same observation across targets. */
 export function allObservations(runs) {
@@ -34,9 +36,10 @@ const EVIDENCE = 15;
 export function buildReport({ runs, client, author, summary, steps, pins, notes, date }) {
   const seen = allObservations(runs);
   const out = [['h1', `Open-source intelligence report: ${list(runs.map(r => r.subject.value)) || 'no target chosen'}`],
-    ['table', null, [['Prepared for', client], ['Prepared by', author], ['Date', date], ['Testing', runs.some(r => r.deep) ? 'None. Public sources, plus DNS questions that may reach the target’s name servers' : 'None. Public sources only']].filter(r => r[1]), [1, 3]],
+    ['table', null, [['Prepared for', client], ['Prepared by', author], ['Date', date], ['Scope', runs.some(r => r.scoped) && 'Checked against the agreed scope'], ['Testing', runs.some(r => r.deep) ? 'None. Public sources, plus DNS questions that may reach the target’s name servers' : 'None. Public sources only']].filter(r => r[1]), [1, 3]],
     ['h2', 'Summary'], ...summary.split(/\n+/).filter(t => t.trim()).map(t => ['p', t.trim()])];
 
+  for (const run of runs) for (const f of shielded(run)) out.push(['p', `${count(f.hosts.length, 'host')} on ${run.subject.value} ${f.hosts.length === 1 ? 'sits' : 'sit'} behind ${f.value}, which hides the real servers. Ports and software seen there belong to ${f.value} and were left out.`]);
   if (seen.length) {
     out.push(['h2', 'Observations'], ['p', 'Priority says how soon to look. It isn’t a severity rating, because none of these have been confirmed.'],
       ['table', ['Priority', 'Observation', 'Places'], seen.map(o => [o.p, o.title, String(o.evidence.length)]), [1.1, 6, 1]]);
@@ -46,6 +49,14 @@ export function buildReport({ runs, client, author, summary, steps, pins, notes,
       if (o.fix) out.push(['p', `Suggested fix: ${o.fix}`]);
     }
   }
+  for (const run of runs) if (run.changes) {
+    const lines = changeLines(run.changes);
+    out.push(['h2', `What changed on ${run.subject.value} since ${run.changes.date}`], lines.length ? ['ul', lines] : ['p', 'Nothing changed in the sources that ran both times.']);
+    if (run.changes.unsure) out.push(['p', `${count(run.changes.unsure, 'item')} couldn’t be compared, because the source that knows about ${run.changes.unsure === 1 ? 'it' : 'them'} didn’t run both times.`]);
+  }
+  const confirm = runs.flatMap(r => r.findings.filter(f => !f.aside && f.scope === 'check')), outside = runs.flatMap(r => r.findings.filter(f => !f.aside && f.scope === 'out'));
+  if (confirm.length) out.push(['h2', 'Confirm with the client before testing'], ['p', 'The name is in scope but the address isn’t, or the other way round.'], ['ul', confirm.map(f => `${f.value}: ${[f.live, f.note].filter(Boolean).join('. ') || f.group}`)]);
+  if (outside.length) out.push(['h2', 'Outside the agreed scope'], ['p', 'These turned up in public records. They’re left out of everything else in this report and must not be tested.'], ['ul', outside.map(f => f.value)]);
   const next = steps.split('\n').map(s => s.trim()).filter(Boolean);
   if (next.length) out.push(['h2', 'Suggested next checks'], ['ul', next]);
   if (notes?.trim() || pins.length) {
@@ -76,14 +87,14 @@ export function toMarkdown(blocks) {
 
 /** A leading =, +, - or @ would run as a formula in Excel, and these values come from strangers. */
 const cell = v => { const s = String(v ?? '').replace(/\s+/g, ' '); return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replaceAll('"', '""')}"`; };
-export const toCsv = runs => '\ufeff' + [['Target', 'Group', 'Finding', 'Detail', 'Addresses', 'Observations', 'Sources', 'Set aside', 'Link'],
-  ...runs.flatMap(run => run.findings.map(f => [run.subject.value, f.group, f.value, detail(f), (f.ips ?? []).join(' '), (f.issues ?? []).map(i => ISSUES[i]?.title).join('; '), f.sources.join('; '), f.aside ? 'yes' : '', f.href]))]
+export const toCsv = runs => '\ufeff' + [['Target', 'Group', 'Finding', 'Detail', 'Addresses', 'Observations', 'Sources', 'Set aside', 'Scope', 'Link'],
+  ...runs.flatMap(run => run.findings.map(f => [run.subject.value, f.group, f.value, detail(f), (f.ips ?? []).join(' '), (f.issues ?? []).map(i => ISSUES[i]?.title).join('; '), f.sources.join('; '), f.aside ? 'yes' : '', { in: 'in', check: 'confirm', out: 'out' }[f.scope], f.href]))]
   .map(r => r.map(cell).join(',')).join('\r\n');
 
 export const toJson = (runs, date) => JSON.stringify({ generated: date, targets: runs.map(run => ({ type: run.subject.type, target: run.subject.value, deep_check: !!run.deep, sources: run.sources, observations: observations(run.findings, run.dismissed).map(o => ({ id: o.id, priority: o.p, title: o.title, evidence: o.evidence.map(f => f.value) })), findings: run.findings.map(({ id, ai, ...f }) => f) })) }, null, 2);
 
 /** Hosts for scanning tools: live ones when checked, otherwise every name. */
-export const hostList = runs => [...new Set(runs.flatMap(run => hostsOf(run).filter(f => !f.live || (f.ips?.length && !f.dead)).map(f => f.value)))].join('\n') + '\n';
+export const hostList = runs => [...new Set(runs.flatMap(run => hostsOf(run).filter(f => f.scope !== 'check' && (!f.live || (f.ips?.length && !f.dead))).map(f => f.value)))].join('\n') + '\n';
 
 /** What the AI gets for a draft: observations and counts, not the full findings. */
 export function draftRequest(runs, redact) {

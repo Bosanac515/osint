@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=32412a9f36">
-<script type="module" src="js/app.js?v=32412a9f36"></script>
+<link rel="stylesheet" href="style.css?v=8c0f776c2b">
+<script type="module" src="js/app.js?v=8c0f776c2b"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -23,6 +23,7 @@
     <a class="brand" id="home" href="./">BosaTek OSINT</a>
     <nav>
       <a href="#directory">Tools</a>
+      <button type="button" id="open-scope">Scope <span id="scope-state"></span></button>
       <button type="button" id="open-case">Case file <span id="case-count"></span></button>
       <button type="button" id="open-ai">AI review <span id="ai-state">off</span></button>
     </nav>
@@ -42,6 +43,12 @@
     <div class="options">
       <fieldset id="types"><legend>Search as</legend></fieldset>
       <label class="check"><input type="checkbox" id="quiet"> <span>Links only <small>Asks no outside service until you click something</small></span></label>
+      <label class="check"><input type="checkbox" id="more"> <span>More sources <small>Adds urlscan, Microsoft 365 setup and VirusTotal. The domain passes through this site’s own relay, which keeps no log</small></span></label>
+    </div>
+    <div id="vt" hidden>
+      <label for="vt-key">VirusTotal key, optional</label>
+      <input id="vt-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="vt-note">
+      <small id="vt-note">Stays in this tab. VirusTotal doesn’t allow free keys for business work.</small>
     </div>
     <p class="examples">Try <button type="button">Cloudflare</button><button type="button">iana.org</button><button type="button">8.8.8.8</button></p>
   </form>
@@ -51,6 +58,8 @@
   <div class="title"><h2 id="subject"></h2><p id="progress" role="status"></p>
     <div class="next"><button type="button" class="primary" id="run-deep">Run deep check</button><button type="button" id="run-writeup">Write it up</button><button type="button" class="ai" id="run-ai">Review with AI</button></div></div>
   <p id="session"></p>
+  <p id="scope-line"></p>
+  <p id="compare-line"><button type="button" class="link" id="compare">Compare with an old report</button><input type="file" id="old-report" accept=".json,application/json" hidden> <span id="compare-problem" role="alert"></span></p>
   <ul id="ledger" aria-label="Services asked"></ul>
   <div class="columns">
     <div id="findings"></div>
@@ -80,7 +89,8 @@
 </section>
 
 <footer class="wrap">
-  <p>Public sources only. Look up what you have permission to research, and check a result before you rely on it.</p>
+  <p>Lookups read public records and DNS. Scanning, signing in to or testing a system needs its owner’s written permission. Check a result before you rely on it.</p>
+  <p>Own the site? <a href="https://github.com/Bosanac515/outpost" target="_blank" rel="noopener noreferrer">Outpost</a> checks it up close once you’ve approved it. Paste the host list from “Write it up” into its Subdomains box.</p>
   <p>IP data from Shodan InternetDB and RIPEstat, breach data from Have I Been Pwned, attack scores from FIRST EPSS, known-exploited list from CISA.</p>
   <p>Tool list based on the <a href="https://github.com/lockfale/OSINT-Framework" target="_blank" rel="noopener noreferrer">OSINT Framework</a> by Justin Nordine. <a href="https://github.com/Bosanac515/osint" target="_blank" rel="noopener noreferrer">Source code</a></p>
 </footer>
@@ -92,6 +102,15 @@
   <ul id="pins"></ul>
   <label for="case-notes">Notes</label><textarea id="case-notes" rows="6" maxlength="20000"></textarea>
   <div class="row"><button type="button" class="primary" id="case-export">Download as Markdown</button><button type="button" id="case-clear">Clear case</button></div>
+</dialog>
+
+<dialog id="scope" aria-labelledby="scope-title">
+  <form method="dialog"><h2 id="scope-title">Scope</h2><button aria-label="Close scope">Close</button></form>
+  <p>Add what you’re allowed to test. Anything else is marked, and left out of reports, AI and host lists. Saved with your case file, in this browser only.</p>
+  <label for="scope-in">In scope, one per line</label><textarea id="scope-in" rows="8" maxlength="50000" spellcheck="false" placeholder="example.com&#10;*.example.com&#10;203.0.113.0/24&#10;198.51.100.10-20"></textarea>
+  <p><b>example.com</b> means that name only. <b>*.example.com</b> means everything under it.</p>
+  <label for="scope-out">Never touch, one per line</label><textarea id="scope-out" rows="4" maxlength="50000" spellcheck="false" placeholder="mail.example.com"></textarea>
+  <p id="scope-problem" role="alert"></p>
 </dialog>
 
 <dialog id="ai" aria-labelledby="ai-title">

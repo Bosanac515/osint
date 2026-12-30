@@ -1,5 +1,5 @@
 // Small page helpers shared by app.js and writeup.js.
-import { safeUrl } from './lib.js?v=32412a9f36';
+import { safeUrl } from './lib.js?v=8c0f776c2b';
 
 export const $ = id => document.getElementById(id);
 /** Builds an element. Text always goes in as text, never as HTML; the page's policy blocks innerHTML outright. */
@@ -11,6 +11,13 @@ export function h(tag, props = {}, ...children) {
 export const button = (text, onclick, className = 'link', label) => { const b = h('button', { type: 'button', className, onclick }, text); if (label) b.ariaLabel = label; return b; };
 export const link = (text, url, className = '') => (safeUrl(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', className }, text) : h('span', {}, text));
 export const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+
+/** A key kept for this tab only: gone when the tab closes, never written to disk by this site. */
+export const tabKey = slot => ({
+  get: () => { try { return sessionStorage.getItem(slot); } catch { return null; } },
+  set: k => sessionStorage.setItem(slot, k),
+  clear: () => { try { sessionStorage.removeItem(slot); } catch { /* storage blocked: nothing was saved */ } },
+});
 
 export async function copy(text, btn) {
   const before = btn.textContent;

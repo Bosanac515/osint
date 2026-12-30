@@ -1,12 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=32412a9f36';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=32412a9f36';
-import { SOURCES } from './sources.js?v=32412a9f36';
-import { DEEP } from './deep.js?v=32412a9f36';
-import { observations } from './issues.js?v=32412a9f36';
-import { openWriteup } from './writeup.js?v=32412a9f36';
-import { LINKS } from './links.js?v=32412a9f36';
-import { checkKey, key, review } from './ai.js?v=32412a9f36';
-import { chart } from './chart.js?v=32412a9f36';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=8c0f776c2b';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=8c0f776c2b';
+import { RELAYED, SOURCES, vtKey } from './sources.js?v=8c0f776c2b';
+import { changes, readOldReport } from './compare.js?v=8c0f776c2b';
+import { detail } from './report.js?v=8c0f776c2b';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=8c0f776c2b';
+import { DEEP } from './deep.js?v=8c0f776c2b';
+import { observations } from './issues.js?v=8c0f776c2b';
+import { openWriteup } from './writeup.js?v=8c0f776c2b';
+import { LINKS } from './links.js?v=8c0f776c2b';
+import { checkKey, key, review } from './ai.js?v=8c0f776c2b';
+import { chart } from './chart.js?v=8c0f776c2b';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -34,6 +37,11 @@ const showType = t => { for (const r of document.querySelectorAll('#types input'
 q.oninput = () => { chosen = null; showType(detect(q.value)); $('problem').textContent = ''; };
 $('quiet').checked = store.read('links-only', false) === true;
 $('quiet').onchange = e => store.write('links-only', e.target.checked);
+const setMore = on => { $('more').checked = on; $('vt').hidden = !on; };
+setMore(store.read('more-sources', false) === true);
+$('more').onchange = e => { store.write('more-sources', e.target.checked); setMore(e.target.checked); };
+$('vt-key').value = vtKey.get() ?? '';
+$('vt-key').onchange = e => { const k = e.target.value.trim(); if (/^[0-9a-f]{64}$/.test(k)) vtKey.set(k); else { vtKey.clear(); if (k) $('problem').textContent = 'That doesn’t look like a VirusTotal key. They’re 64 letters and numbers.'; } };
 $('search').onsubmit = e => { e.preventDefault(); lookUp(q.value, chosen ?? undefined); };
 for (const b of document.querySelectorAll('.examples button')) b.onclick = () => lookUp(b.textContent);
 addEventListener('keydown', e => {
@@ -53,9 +61,10 @@ addEventListener('popstate', goHome);
 // --- One lookup ---------------------------------------------------------------------------
 
 const ORDER = ['Company', 'Related companies', 'SEC filings', 'Legal entities', 'Registration', 'Mail', 'Services in use', 'Known breaches', 'Possible vulnerabilities', 'Exposed services', 'Addresses', 'Subdomains',
-  'Lookalike domains', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
+  'Lookalike domains', 'Reputation', 'Past page scans', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
 const runs = new Map(); // every lookup from this tab, kept in memory so you can go back and report on several at once
 let run = null;
+let scope = parseScope();
 
 function lookUp(input, type, extra = {}) {
   const subject = parse(input, type);
@@ -67,7 +76,7 @@ function lookUp(input, type, extra = {}) {
   runs.get(id)?.stop.abort();
   const me = { subject, input, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), waits: {}, expanded: new Set(), mixed: {}, dismissed: new Set(), qid: extra.qid, quiet: $('quiet').checked, n: 0 };
   runs.set(id, me);
-  for (const s of me.quiet ? [] : SOURCES.filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
+  for (const s of me.quiet ? [] : [...SOURCES, ...($('more').checked ? RELAYED.filter(s => !s.needs || s.needs.get()) : [])].filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
   show(me);
   if (extra.deep && !me.quiet) runDeep(me);
 }
@@ -110,8 +119,10 @@ async function ask(me, source) {
     const found = await source.run({ ...me.subject, qid: me.qid, state: me.state, signal: me.stop.signal, hosts, tell: text => status(text, 'asking') });
     if (me.stop.signal.aborted) return;
     const groups = new Set(found.map(f => (add(me, f, source), f.group)));
+    judge(me);
     if (me === run) for (const g of groups) drawGroup(me, g);
-    status(source.checksOnly ? `${plural(found.length, 'name')} checked` : found.length ? `${found.length.toLocaleString('en-US')} found` : 'nothing', '');
+    const kept = found.filter(f => !f.annotate).length;
+    status(source.checksOnly ? `${plural(kept, 'name')} checked` : kept ? `${kept.toLocaleString('en-US')} found` : 'nothing', '');
   } catch (e) {
     if (me.stop.signal.aborted) return;
     status(e instanceof TypeError ? 'Sent back something unexpected' : e.message, 'failed');
@@ -121,6 +132,7 @@ async function ask(me, source) {
 function add(me, f, source) {
   const id = `${f.group}\n${f.value}`.toLowerCase();
   const known = me.findings.get(id);
+  if (f.annotate) { if (known) { known.behind = f.behind; known.issues = [...new Set([...known.issues, ...f.issues])]; } return; }
   if (!known) { me.findings.set(id, { issues: [], ...f, id: `f${++me.n}`, sources: [source.name] }); return; }
   known.note ||= f.note; known.href ??= f.href; known.kind ??= f.kind;
   // Certificate logs can lag, so a host that answers DNS doesn't keep an "expired" note.
@@ -152,6 +164,8 @@ function drawProgress(me) {
 
   document.querySelector('.empty')?.remove();
   if (settled && !me.findings.size && total) $('findings').prepend(h('p', { className: 'empty' }, failed ? 'Nothing came back yet. Retry the sources above, or use the tools listed here.' : 'These sources have nothing on this. Check the spelling, or try it as a different type.'));
+  drawScope(me);
+  drawChanges(me, settled);
   drawStands(me, settled);
 }
 
@@ -159,15 +173,17 @@ function drawProgress(me) {
 function drawStands(me, settled) {
   const seen = observations(me.findings.values(), me.dismissed), box = $('stands');
   if (!box) return;
-  box.hidden = !seen.length && !(settled && me.subject.type === 'domain' && me.findings.size);
+  const shields = inGroup(me, 'Network').filter(f => f.shared && f.hosts?.length);
+  box.hidden = !seen.length && !shields.length && !(settled && me.subject.type === 'domain' && me.findings.size);
   if (box.hidden) return;
   const focused = document.activeElement?.closest?.('#stands details')?.dataset.id;
   box.replaceChildren(...[h('h3', {}, 'What stands out'),
     h('p', {}, seen.length ? 'From public records only. Nothing here has been tested, so confirm it before you act.' : 'Nothing stands out in the basic lookup.', settled && me.subject.type === 'domain' && !me.deep && !me.quiet && ' Run a deep check to look at live hosts, open services and lookalike domains.'),
+    ...shields.map(f => h('p', { className: 'notice' }, h('b', {}, `${plural(f.hosts.length, 'host')} behind ${f.value}. `), `The real ${f.hosts.length === 1 ? 'server is' : 'servers are'} hidden, so ports and software seen there belong to ${f.value} and were left out to avoid false positives.`)),
     ...seen.map(o => {
       const el = h('details', { open: me.expanded.has(o.id), ontoggle: e => me.expanded[e.target.open ? 'add' : 'delete'](o.id) },
         h('summary', {}, h('span', { className: `p ${o.p.toLowerCase()}` }, o.p), h('b', {}, o.title), o.evidence.length > 1 && h('small', {}, `${o.evidence.length} places`)),
-        h('p', {}, o.why), h('ul', {}, o.evidence.slice(0, 8).map(f => h('li', {}, h('span', { className: 'host' }, f.value), ` ${[f.live, f.note].filter(Boolean).join('. ')}`)), o.evidence.length > 8 && h('li', {}, `And ${o.evidence.length - 8} more below`)),
+        h('p', {}, o.why), h('ul', {}, o.evidence.slice(0, 8).map(f => h('li', {}, h('span', { className: 'host' }, f.value), ` ${detail(f)}`)), o.evidence.length > 8 && h('li', {}, `And ${o.evidence.length - 8} more below`)),
         o.check && h('p', {}, h('b', {}, 'To confirm: '), o.check), o.fix && h('p', {}, h('b', {}, 'Suggested fix: '), o.fix),
         button('Leave out', () => { me.dismissed.add(o.id); drawStands(me, settled); }, 'link', `Leave out: ${o.title}`));
       el.dataset.id = o.id;
@@ -185,7 +201,7 @@ function drawGroup(me, group) {
   const all = inGroup(me, group);
   const kept = all.filter(f => !f.aside), aside = all.filter(f => f.aside);
   if (group === 'Subdomains') kept.sort((a, b) => a.value.localeCompare(b.value));
-  kept.sort((a, b) => !!b.ai - !!a.ai || !!b.issues.length - !!a.issues.length); // rows that matter stay above the "Show all" cut
+  kept.sort((a, b) => (a.scope === 'out') - (b.scope === 'out') || !!b.ai - !!a.ai || !!b.issues.length - !!a.issues.length); // rows that matter stay above the "Show all" cut
   const rows = me.expanded.has(group) ? kept : kept.slice(0, SHOWN);
   // One shared source is named once in the heading; mixed sources are named on each row.
   const from = new Set(all.map(f => f.sources.join(', ')));
@@ -212,7 +228,7 @@ function row(me, f) {
   const act = (id, text, fn) => { const b = button(text, fn, 'link', `${text}: ${f.value}`); b.dataset.act = id; return b; };
   const el = h('li', { className: `finding${pinned ? ' pinned' : ''}` },
     h('div', { className: f.kind === 'domain' || f.kind === 'ip' ? 'host' : '' }, name),
-    h('div', { className: 'note' }, [f.live, f.note].filter(Boolean).join('. '), me.mixed[f.group] && h('span', { className: 'from' }, `From ${f.sources.join(', ')}`)),
+    h('div', { className: 'note' }, f.scope === 'out' && h('span', { className: 'outside' }, 'Out of scope. '), detail(f), me.mixed[f.group] && h('span', { className: 'from' }, `From ${f.sources.join(', ')}`)),
     h('div', { className: 'actions' },
       f.qid && act('use', 'Use this one', () => lookUp(me.subject.value, 'company', { qid: f.qid })),
       f.kind && f.value !== me.subject.value && act('look', 'Look up', () => lookUp(f.value, f.kind)),
@@ -289,7 +305,7 @@ async function loadDirectory() {
 // --- Case file ------------------------------------------------------------------------------
 
 const saved = store.read('case', {});
-const file = { title: String(saved.title ?? ''), notes: String(saved.notes ?? ''), pins: Array.isArray(saved.pins) ? saved.pins.filter(p => p && p.value && Array.isArray(p.sources)) : [] };
+const file = { title: String(saved.title ?? ''), notes: String(saved.notes ?? ''), scopeIn: String(saved.scopeIn ?? ''), scopeOut: String(saved.scopeOut ?? ''), pins: Array.isArray(saved.pins) ? saved.pins.filter(p => p && p.value && Array.isArray(p.sources)) : [] };
 const pinIndex = (me, f) => file.pins.findIndex(p => p.target === me.subject.value && p.group === f.group && p.value === f.value);
 const isPinned = (me, f) => pinIndex(me, f) >= 0;
 function saveCase() {
@@ -299,7 +315,7 @@ function saveCase() {
 function togglePin(me, f) {
   const i = pinIndex(me, f);
   if (i >= 0) file.pins.splice(i, 1);
-  else file.pins.push({ target: me.subject.value, group: f.group, value: f.value, note: [f.live, f.note].filter(Boolean).join('. '), sources: f.sources, date: new Date().toISOString().slice(0, 10), comment: '' });
+  else file.pins.push({ target: me.subject.value, group: f.group, value: f.value, note: `${f.scope === 'out' ? 'Out of scope. ' : ''}${detail(f)}`, sources: f.sources, date: new Date().toISOString().slice(0, 10), comment: '' });
   saveCase();
 }
 function drawCase() {
@@ -315,7 +331,7 @@ $('open-case').onclick = () => { drawCase(); $('case').showModal(); };
 $('case-name').oninput = e => { file.title = e.target.value; saveCase(); };
 $('case-notes').oninput = e => { file.notes = e.target.value; saveCase(); };
 $('case-export').onclick = () => download(`${fileName(file.title) || 'case'}.md`, [caseMarkdown(file)], 'text/markdown');
-confirmFirst($('case-clear'), 'Press again to erase', () => { Object.assign(file, { title: '', notes: '', pins: [] }); try { localStorage.removeItem('case'); } catch { /* nothing stored */ } saveCase(); drawCase(); redrawAll(); });
+confirmFirst($('case-clear'), 'Press again to erase', () => { Object.assign(file, { title: '', notes: '', pins: [], scopeIn: '', scopeOut: '' }); try { localStorage.removeItem('case'); } catch { /* nothing stored */ } saveCase(); drawCase(); setScope(); });
 
 // --- AI review ------------------------------------------------------------------------------
 
@@ -334,7 +350,7 @@ function drawAi() {
   const ready = run?.findings.size > 0;
   $('ai-go').disabled = !ready;
   if (!ready) { outgoing = null; $('ai-scope').textContent = 'AI review is on. Look something up, then come back here to review what was found.'; $('ai-preview').textContent = 'Nothing yet'; return; }
-  const all = [...run.findings.values()].filter(f => !f.aside);
+  const all = [...run.findings.values()].filter(f => !f.aside && f.scope !== 'out');
   // Subdomains can run to thousands, so what already stands out goes first and plain names go last.
   all.sort((a, b) => !!b.issues.length - !!a.issues.length || (a.group === 'Subdomains') - (b.group === 'Subdomains'));
   const s = run.subject;
@@ -356,7 +372,7 @@ function drawReview(me) {
     h('ul', {}, next.map(n => { const l = links.find(x => x.id === n.tool); return h('li', {}, link(`Open ${l.name}`, l.href), l.touches && ' (may contact the target)', `: ${n.why}`); }))));
 }
 
-const snapshot = me => ({ me, subject: me.subject, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, text: s.text })) });
+const snapshot = me => ({ me, subject: me.subject, scoped: scope.allow.length + scope.deny.length > 0, changes: me.changes, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, text: s.text })) });
 $('run-writeup').onclick = () => {
   const list = [...runs.values()].filter(r => r.findings.size).map(snapshot);
   openWriteup({ runs: list, current: list.find(r => r.me === run), file, namesOf: r => namesOf(r.me), needKey: openAi });
@@ -388,8 +404,59 @@ $('ai-go').onclick = async () => {
   finally { $('ai-go').disabled = false; $('ai-go').textContent = 'Send to Groq'; }
 };
 
+// --- Scope guard and comparing with an old report -------------------------------------------
+
+function judge(me) { for (const f of me.findings.values()) f.scope = scopeOf(f, scope, me.subject); }
+function setScope() {
+  scope = parseScope(file.scopeIn, file.scopeOut);
+  const rules = scope.allow.length + scope.deny.length;
+  $('scope-state').textContent = rules ? 'on' : '';
+  $('scope-problem').textContent = scope.bad.length ? `Not understood, so not used: ${scope.bad.slice(0, 5).join(', ')}` : '';
+  for (const me of runs.values()) judge(me);
+  redrawAll();
+  if (run) drawProgress(run);
+}
+function drawScope(me) {
+  const line = $('scope-line'), n = { in: 0, check: 0, out: 0 };
+  line.hidden = !(scope.allow.length + scope.deny.length);
+  if (line.hidden) return;
+  for (const f of me.findings.values()) if (f.scope) n[f.scope]++;
+  const outside = scopeOfSubject(me.subject, scope) === 'out';
+  line.className = outside ? 'warn' : '';
+  line.textContent = `${outside ? `${me.subject.value} isn’t in your scope, so don’t test it. ` : ''}Scope: ${n.in} in, ${n.check} to confirm, ${n.out} out.`;
+}
+$('open-scope').onclick = () => { $('scope-in').value = file.scopeIn; $('scope-out').value = file.scopeOut; setScope(); $('scope').showModal(); };
+for (const [id, field] of [['scope-in', 'scopeIn'], ['scope-out', 'scopeOut']]) $(id).oninput = e => { file[field] = e.target.value; saveCase(); setScope(); };
+
+let oldReport = null;
+$('compare').onclick = () => $('old-report').click();
+$('old-report').onchange = async e => {
+  const [chosenFile] = e.target.files;
+  e.target.value = '';
+  if (!chosenFile || !run) return;
+  try {
+    if (chosenFile.size > 2e7) throw new Error('That file is too large to be a report from this site.');
+    oldReport = readOldReport(await chosenFile.text());
+    const has = oldReport.targets.some(t => t.target === run.subject.value);
+    $('compare-problem').textContent = has ? '' : `That report covers ${oldReport.targets.map(t => t.target).slice(0, 4).join(', ')}, not ${run.subject.value}.`;
+    drawProgress(run);
+  } catch (err) { $('compare-problem').textContent = err.message; }
+};
+function drawChanges(me, settled) {
+  const was = oldReport?.targets.find(t => t.target === me.subject.value && t.type === me.subject.type);
+  $('compare-line').hidden = !me.findings.size;
+  $('changes')?.remove();
+  if (!was || !settled) return;
+  const c = me.changes = { date: oldReport.date, ...changes(was, snapshot(me)) };
+  const list = (title, rows) => rows.length > 0 && h('details', { open: rows.length <= 8 }, h('summary', {}, h('b', {}, `${title} (${rows.length})`)), h('ul', {}, rows.slice(0, 200).map(t => h('li', {}, t))));
+  $('stands').after(h('section', { id: 'changes' }, h('h3', {}, `What changed since ${new Date(c.date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`),
+    list('New', c.added.map(f => `${f.value}, ${f.group.toLowerCase()}`)), list('Changed', c.changed.map(x => `${x.what}: ${x.from}, now ${x.to}`)), list('Gone', c.gone.map(f => `${f.value}, ${f.group.toLowerCase()}`)),
+    !(c.added.length + c.gone.length + c.changed.length) && h('p', {}, 'Nothing changed in the sources that ran both times.'),
+    c.unsure > 0 && h('p', {}, `${plural(c.unsure, 'item')} couldn’t be compared, because the source that knows about ${c.unsure === 1 ? 'it' : 'them'} didn’t run both times.`)));
+}
+
 // --- Start ----------------------------------------------------------------------------------
 
 // GitHub Pages can't send frame-blocking headers, so refuse to run inside someone else's page.
 if (window.top !== window.self) document.body.replaceChildren(h('p', {}, 'Open osint.bosatek.com directly to use it.'));
-else { saveCase(); drawAi(); chart('BosaTek'); loadDirectory(); }
+else { saveCase(); setScope(); drawAi(); chart('BosaTek'); loadDirectory(); }

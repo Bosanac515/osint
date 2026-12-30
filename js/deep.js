@@ -1,13 +1,16 @@
 // The deep check: slower lookups that run only when asked for. Same shape as sources.js, so app.js treats each step as a source.
 // Nothing here connects to the target. Cloudflare may pass DNS questions on to the target's name servers.
-import { dns, exposure, resolve } from './sources.js?v=32412a9f36';
-import { dkimBits, isPrivateIp, lookalikes, spfLookups } from './lib.js?v=32412a9f36';
-import { issuesFromName } from './issues.js?v=32412a9f36';
+import { dns, exposure, resolve } from './sources.js?v=8c0f776c2b';
+import { dkimBits, isPrivateIp, lookalikes, spfLookups } from './lib.js?v=8c0f776c2b';
+import { issuesFromName } from './issues.js?v=8c0f776c2b';
 
 const MAX_HOSTS = 400;
 const SELECTORS = ['selector1', 'selector2', 'google', 'default', 'dkim', 'mail', 'k1', 'k2', 'k3', 's1', 's2', 'mandrill', 'smtp', 'zoho', 'protonmail', 'fm1', 'pm', 'mxvault'];
 // Providers where a deleted service leaves a name that anyone may be able to claim, and where the missing name itself is the sign.
 const CLAIMABLE = /\.(azurewebsites\.net|cloudapp\.net|cloudapp\.azure\.com|trafficmanager\.net|blob\.core\.windows\.net|azureedge\.net|azurefd\.net|azure-api\.net|azurecontainer\.io|elasticbeanstalk\.com|s3[\w.-]*\.amazonaws\.com|herokuapp\.com|herokudns\.com|ghost\.io|surge\.sh|bitbucket\.io|readme\.io|pantheonsite\.io)$/;
+
+// These names mean a CDN answers for the host, even when the address belongs to a general cloud.
+const CDNS = [[/\.cloudfront\.net$/, 'Amazon CloudFront'], [/\.(akamai|akamaiedge|akamaized|edgekey|edgesuite)\.net$/, 'Akamai'], [/\.fastly(lb)?\.net$/, 'Fastly'], [/\.(azureedge\.net|azurefd\.net|t-msedge\.net)$/, 'Azure CDN'], [/\.cdn\.cloudflare\.net$/, 'Cloudflare'], [/\.(b-cdn\.net|cdn77\.org|incapdns\.net|sucuridns\.com|edgecastcdn\.net)$/, 'a CDN']];
 
 async function pool(items, size, work) {
   const queue = [...items];
@@ -39,6 +42,7 @@ async function live({ value, hosts, state, signal, tell }) {
   let done = 0, wild = '';
   try { const r = await resolve(`no-such-host-${crypto.randomUUID().slice(0, 8)}.${value}`, signal); wild = r.ips.length ? same(r) : ''; } catch { /* treated as no wildcard */ }
   state.ips = new Map();
+  state.cdn = new Map();
   await pool(list, 8, async host => {
     const f = { group: 'Subdomains', value: host, kind: 'domain', issues: [] };
     try {
@@ -53,6 +57,8 @@ async function live({ value, hosts, state, signal, tell }) {
         f.live = `Live at ${r.ips.slice(0, 2).join(', ')}`;
         f.issues.push(...issuesFromName(host, value));
         if (r.ips.every(isPrivateIp)) { f.live = `Points to private address ${r.ips[0]}`; f.issues = ['internal-ip']; }
+        const cdn = CDNS.find(([pattern]) => r.cnames.some(c => pattern.test(c)))?.[1];
+        if (cdn) for (const ip of r.ips) state.cdn.set(ip, cdn);
         for (const ip of r.ips.filter(ip => !isPrivateIp(ip))) state.ips.set(ip, [...(state.ips.get(ip) ?? []), host]);
       }
     } catch (e) { if (signal.aborted) throw e; f.live = 'Couldn’t check'; }
@@ -84,6 +90,6 @@ async function lookalike({ value, signal, tell }) {
 export const DEEP = [
   { id: 'deep-settings', name: 'Mail and DNS settings', host: 'cloudflare-dns.com', run: settings },
   { id: 'deep-live', name: 'Live hosts', host: 'cloudflare-dns.com', run: live, checksOnly: true },
-  { id: 'deep-services', name: 'Open services', host: 'internetdb.shodan.io', after: 'deep-live', run: ({ state, signal, tell }) => exposure(state.ips ?? new Map(), signal, tell) },
+  { id: 'deep-services', name: 'Open services', host: 'internetdb.shodan.io', after: 'deep-live', run: ({ state, signal, tell }) => exposure(state.ips ?? new Map(), signal, tell, state.cdn) },
   { id: 'deep-lookalikes', name: 'Lookalike domains', host: 'cloudflare-dns.com', after: 'deep-services', run: lookalike },
 ];
