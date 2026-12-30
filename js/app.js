@@ -1,15 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=8c0f776c2b';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=8c0f776c2b';
-import { RELAYED, SOURCES, vtKey } from './sources.js?v=8c0f776c2b';
-import { changes, readOldReport } from './compare.js?v=8c0f776c2b';
-import { detail } from './report.js?v=8c0f776c2b';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=8c0f776c2b';
-import { DEEP } from './deep.js?v=8c0f776c2b';
-import { observations } from './issues.js?v=8c0f776c2b';
-import { openWriteup } from './writeup.js?v=8c0f776c2b';
-import { LINKS } from './links.js?v=8c0f776c2b';
-import { checkKey, key, review } from './ai.js?v=8c0f776c2b';
-import { chart } from './chart.js?v=8c0f776c2b';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=47b73d7fda';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=47b73d7fda';
+import { RELAYED, SOURCES, vtKey } from './sources.js?v=47b73d7fda';
+import { changes, readOldReport } from './compare.js?v=47b73d7fda';
+import { detail } from './report.js?v=47b73d7fda';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=47b73d7fda';
+import { DEEP } from './deep.js?v=47b73d7fda';
+import { observations } from './issues.js?v=47b73d7fda';
+import { openWriteup } from './writeup.js?v=47b73d7fda';
+import { LINKS } from './links.js?v=47b73d7fda';
+import { checkKey, key, review } from './ai.js?v=47b73d7fda';
+import { chart } from './chart.js?v=47b73d7fda';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -112,7 +112,7 @@ function runDeep(me) {
 
 async function ask(me, source) {
   if (me.stop.signal.aborted) return;
-  const status = (text, className) => { me.status.set(source.id, { source, text, className }); if (me === run) drawProgress(me); };
+  const status = (text, className) => { me.status.set(source.id, { source, text, className, at: new Date().toISOString() }); if (me === run) drawProgress(me); };
   status('asking', 'asking');
   try {
     const hosts = [...new Set([me.subject.value, ...inGroup(me, 'Subdomains').filter(f => !f.aside).map(f => f.value)])];
@@ -122,7 +122,8 @@ async function ask(me, source) {
     judge(me);
     if (me === run) for (const g of groups) drawGroup(me, g);
     const kept = found.filter(f => !f.annotate).length;
-    status(source.checksOnly ? `${plural(kept, 'name')} checked` : kept ? `${kept.toLocaleString('en-US')} found` : 'nothing', '');
+    const answer = source.checksOnly ? `${plural(kept, 'name')} checked` : kept ? `${kept.toLocaleString('en-US')} found` : 'nothing';
+    status(found.partial ? `${answer}, ${found.partial}` : answer, found.partial ? 'partial' : '');
   } catch (e) {
     if (me.stop.signal.aborted) return;
     status(e instanceof TypeError ? 'Sent back something unexpected' : e.message, 'failed');
@@ -267,7 +268,7 @@ function formatFinder() {
 
 function toolRow(t, url) {
   return h('li', { className: `tool${t.touches ? ' touches' : ''}` }, link(t.name, url), h('p', {}, t.about),
-    h('div', { className: 'tags' }, t.touches && h('span', { className: 'touch' }, 'May contact the target'), t.cost !== 'free' && h('span', {}, t.cost === 'paid' ? 'Paid' : 'Free tier'), t.login && h('span', {}, 'Login'), t.install && h('span', {}, 'Install')));
+    h('div', { className: 'tags' }, t.touches && h('span', { className: 'touch' }, 'May contact the target'), t.cost !== 'free' && h('span', {}, t.cost === 'paid' ? 'Paid' : 'Free tier'), t.login && h('span', {}, 'Login'), t.install && h('span', {}, 'Install'), t.stale && h('span', { className: 'touch' }, t.stale)));
 }
 const linksFor = s => LINKS.filter(l => l.types.includes(s.type)).map(l => ({ ...l, href: fill(l.url, { q: s.value, c: s.company }) })).filter(l => l.href);
 
@@ -293,11 +294,12 @@ $('dir-more').onclick = () => { page++; drawDirectory(); };
 async function loadDirectory() {
   try {
     const [list, status] = await Promise.all(['data/tools.json', 'data/status.json'].map(async f => { const r = await fetch(f); if (!r.ok) throw new Error(); return r.json(); }));
-    tools = list.filter(t => !(status.dead[t.url] >= 2));
+    tools = list.filter(t => !(status.dead[t.url] >= 2)).map(t => ({ ...t, stale: status.stale?.[t.url] }));
     const cats = [...new Set(tools.map(t => t.category))];
     $('dir-cat').append(...cats.map(c => h('option', { value: c }, `${c} (${tools.filter(t => t.category === c).length})`)));
     const hidden = list.length - tools.length;
     $('dir-note').textContent = `Links are checked every week${status.checked ? `, last on ${new Date(status.checked + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}` : ''}. ${hidden ? `${plural(hidden, 'tool')} hidden because the page is gone.` : 'Tools whose page disappears are hidden automatically.'}`;
+    $('dir-note').append(' ', link('Report a broken or shady link', 'https://github.com/Bosanac515/osint/issues/new?title=Broken+link'));
     drawDirectory();
   } catch { $('dir-count').textContent = 'The tool list didn’t load. Refresh the page to try again.'; }
 }
@@ -372,7 +374,7 @@ function drawReview(me) {
     h('ul', {}, next.map(n => { const l = links.find(x => x.id === n.tool); return h('li', {}, link(`Open ${l.name}`, l.href), l.touches && ' (may contact the target)', `: ${n.why}`); }))));
 }
 
-const snapshot = me => ({ me, subject: me.subject, scoped: scope.allow.length + scope.deny.length > 0, changes: me.changes, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, text: s.text })) });
+const snapshot = me => ({ me, subject: me.subject, scoped: scope.allow.length + scope.deny.length > 0, changes: me.changes, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, host: s.source.host, text: s.text, at: s.at, incomplete: s.className === 'failed' || s.className === 'partial' })) });
 $('run-writeup').onclick = () => {
   const list = [...runs.values()].filter(r => r.findings.size).map(snapshot);
   openWriteup({ runs: list, current: list.find(r => r.me === run), file, namesOf: r => namesOf(r.me), needKey: openAi });

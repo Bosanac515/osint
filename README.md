@@ -41,7 +41,7 @@ python3 -m http.server   # then open http://localhost:8000
 
 To add a source, edit `js/sources.js` (or `js/deep.js` for the deep check) and add its host to `connect-src` in `index.html`. To add a prefilled link, edit `js/links.js`. The wording of each observation is in `js/issues.js`. After changing `worker/relay.js`, deploy it with `npx wrangler deploy` from `worker/`; pushing to GitHub doesn't update it. To refresh the directory, run `node scripts/build-tools.mjs arf.json` with the latest file from the OSINT Framework.
 
-GitHub Actions runs the tests on every push and checks the directory's links and refreshes the CISA list every Monday. A tool is hidden after its page is missing two weeks in a row.
+GitHub Actions runs the tests on every push and checks the directory's links and refreshes the CISA list every Monday. A tool is hidden after its page is missing or up for sale two weeks in a row, and GitHub tools that are archived or three years without an update are labelled.
 
 ## Data terms
 

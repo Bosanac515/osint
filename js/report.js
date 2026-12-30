@@ -1,5 +1,5 @@
 // Turns lookups into a report. One list of blocks feeds every format, so Word, PDF and Markdown always say the same thing.
-import { ISSUES, observations } from './issues.js?v=8c0f776c2b';
+import { ISSUES, observations } from './issues.js?v=47b73d7fda';
 
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const list = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
@@ -21,11 +21,13 @@ export function defaultSummary(runs, date) {
   if (!runs.length) return '';
   const hosts = runs.flatMap(hostsOf), checked = hosts.filter(h => h.live), live = checked.filter(h => h.ips?.length && !h.dead);
   const seen = allObservations(runs), top = seen.filter(o => o.p === 'High'), next = seen.filter(o => o.p === 'Medium');
+  const missed = [...new Set(runs.flatMap(r => r.sources.filter(s => s.incomplete).map(s => s.name)))];
   return [
     `This report covers what is publicly known about ${list(runs.map(r => r.subject.value))} as of ${date}. It uses public sources only and nothing was tested.`,
     hosts.length && `${count(hosts.length, 'host name was', 'host names were')} found${checked.length ? `, and ${live.length.toLocaleString('en-US')} of them ${live.length === 1 ? 'is' : 'are'} live` : ''}.`,
     top.length ? `Look at ${count(top.length, 'high-priority observation')} first: ${list(top.map(o => o.title.toLowerCase()))}.` : 'No high-priority observations came up.',
     next.length && `Another ${next.length === 1 ? 'one is' : `${next.length} are`} medium priority.`,
+    missed.length && `Results from ${list(missed)} are missing or partial, so this may be incomplete.`,
     'Confirm each point before acting on it.',
   ].filter(Boolean).join(' ');
 }
@@ -67,11 +69,11 @@ export function buildReport({ runs, client, author, summary, steps, pins, notes,
     const groups = new Map();
     for (const f of inPlay(run)) if (!['Subdomains', 'Other matches for this name'].includes(f.group)) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
     if (groups.size) out.push(['h2', `What was found on ${run.subject.value}`]);
-    for (const [group, rows] of groups) out.push(['h3', group], ['table', ['Finding', 'Detail'], rows.map(f => [f.value, detail(f)]), [1, 1.3]]);
+    for (const [group, rows] of groups) out.push(['h3', group], ['table', ['Finding', 'Detail', 'Source'], rows.map(f => [f.value, detail(f), f.sources.join(', ')]), [2, 2.6, 1.4]]);
     const hosts = hostsOf(run);
     if (hosts.length) out.push(['h3', 'Host names'], ['table', ['Host', 'Status', 'Seen in'], hosts.map(f => [f.value, detail(f) || 'Not checked', f.sources.join(', ')]), [2, 2.4, 1.4]]);
   }
-  out.push(['h2', 'Sources and limits'], ['ul', runs.flatMap(run => run.sources.map(s => `${run.subject.value}: ${s.name}, ${s.text}`))],
+  out.push(['h2', 'Sources and limits'], ['ul', runs.flatMap(run => run.sources.map(s => `${run.subject.value}: ${s.name}${s.host ? ` (${s.host})` : ''}, ${s.text}${s.at ? `. Answered ${s.at.slice(0, 16).replace('T', ' ')} UTC` : ''}`))],
     ['p', 'Ports and software versions come from Shodan’s past scans and can be out of date. Vulnerabilities are matched on version numbers alone, so patched systems can still appear. Names on shared networks such as Cloudflare hide the servers behind them. A source with no result isn’t proof that nothing exists.']);
   return out;
 }

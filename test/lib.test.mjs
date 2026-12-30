@@ -13,6 +13,7 @@ import { changes, readOldReport } from '../js/compare.js';
 import { exposure, RELAYED } from '../js/sources.js';
 import relay from '../worker/relay.js';
 import { files, stamped } from '../scripts/stamp.mjs';
+import { repoOf, sold, staleNote } from '../scripts/check-links.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -331,3 +332,27 @@ test('CDN: ports there are ignored and the hosts are labelled', async () => {
     assert.deepEqual(out.filter(f => f.annotate).map(f => [f.value, f.behind, f.issues.length]), [['www.acme.com', 'Cloudflare', 0], ['cdn.acme.com', 'Amazon CloudFront', 0], ['vpn.acme.com', undefined, 1]]);
   } finally { globalThis.fetch = real; }
 });
+
+test('partial and failed sources are named, dated and never treated as proof something is gone', () => {
+  const at = '2026-12-30T21:04:09.000Z';
+  const one = run({ sources: [{ name: 'Certificate logs', host: 'crt.sh', text: '3 found, from a backup, may be incomplete', at, incomplete: true }] });
+  assert.match(defaultSummary([one], 'today'), /Results from Certificate logs are missing or partial/);
+  const md = toMarkdown(report([one]));
+  assert.ok(md.includes('Answered 2026-12-30 21:04 UTC') && md.includes('| Finding | Detail | Source |'), md);
+  const old = readOldReport(JSON.stringify({ generated: at, targets: [{ target: 'acme.com', type: 'domain', sources: [{ name: 'Certificate logs', text: '4 found' }], findings: [{ group: 'Subdomains', value: 'was.acme.com', sources: ['Certificate logs'] }] }] }));
+  assert.deepEqual(changes(old.targets[0], one).gone, []);
+});
+
+test('link check: sold domains and abandoned tools', () => {
+  assert.ok(sold('https://tool.test/', 'https://www.hugedomains.com/domain_profile.cfm?d=tool', ''));
+  assert.ok(sold('https://tool.test/', 'https://tool.test/', '<title>tool.test is a domain for sale</title>'));
+  assert.ok(!sold('https://tool.test/', 'https://tool.test/', '<title>Find domains for sale near you</title><p>buy this domain</p>'));
+  assert.ok(!sold('https://sedo.com/search', 'https://sedo.com/search', ''));
+  assert.equal(repoOf('https://github.com/a/b.c/'), 'a/b.c');
+  assert.equal(repoOf('https://github.com/a/b/wiki'), undefined);
+  const now = Date.parse('2026-12-30');
+  assert.equal(staleNote({ archived: true, pushed_at: '2026-12-01' }, now), 'Archived by its author');
+  assert.equal(staleNote({ pushed_at: '2019-05-01T00:00:00Z' }, now), 'No update since 2019');
+  assert.equal(staleNote({ pushed_at: '2025-05-01T00:00:00Z' }, now), undefined);
+});
+

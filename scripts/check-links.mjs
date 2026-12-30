@@ -1,20 +1,33 @@
-// Weekly link check. A page counts as missing only on 404, 410 or a domain that no longer exists;
+// Weekly link check. A page counts as missing only on 404, 410, a domain that no longer exists or one that's up for sale;
 // blocks, timeouts and server errors are ignored because many sites refuse automated visitors.
+// GitHub tools that are archived or untouched for three years stay listed, with a label.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { LINKS } from '../js/links.js';
 import { fill } from '../js/lib.js';
 
-const file = name => new URL(`../data/${name}`, import.meta.url);
-const tools = JSON.parse(readFileSync(file('tools.json'), 'utf8'));
-const { checked, dead: before } = JSON.parse(readFileSync(file('status.json'), 'utf8'));
-const today = new Date().toISOString().slice(0, 10);
-const strike = checked === today ? 0 : 1; // running it twice in a day isn't a second week
+const SELLERS = /(^|\.)(sedo|sedoparking|hugedomains|afternic|dan|bodis|parkingcrew|undeveloped)\.com$/;
+const FOR_SALE = /<title[^>]*>[^<]*(domain( name)? (is )?for sale|buy this domain|(this )?domain is parked|parked domain)/i;
+
+/** True when a tool's address now lands on a domain seller or a "for sale" page. */
+export const sold = (url, final, html) => !SELLERS.test(new URL(url).hostname) && (SELLERS.test(new URL(final || url).hostname) || FOR_SALE.test(html));
+export const repoOf = url => url.match(/^https:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+?)\/?$/)?.[1];
+export const staleNote = (repo, now = Date.now()) => (repo.archived ? 'Archived by its author'
+  : now - Date.parse(repo.pushed_at) > 3 * 365 * 864e5 ? `No update since ${repo.pushed_at.slice(0, 4)}` : undefined);
+
+async function start(res) {
+  if (!res.ok || !res.headers.get('content-type')?.includes('html')) { await res.body?.cancel(); return ''; }
+  let html = '';
+  const decoder = new TextDecoder();
+  for await (const chunk of res.body) { html += decoder.decode(chunk, { stream: true }); if (html.length > 30000) break; }
+  return html;
+}
 
 async function missing(url) {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; BosaTek-OSINT-link-check; +https://osint.bosatek.com)' } });
-    await res.body?.cancel();
-    return res.status === 404 || res.status === 410;
+    const html = await start(res);
+    return res.status === 404 || res.status === 410 || sold(url, res.url, html);
   } catch (e) { return e.cause?.code === 'ENOTFOUND'; }
 }
 async function check(urls) {
@@ -23,13 +36,34 @@ async function check(urls) {
   return gone.sort();
 }
 
-const gone = await check(tools.map(t => t.url));
-if (gone.length > tools.length * 0.3) throw new Error(`${gone.length} of ${tools.length} looked missing. That points to a network problem, so nothing was saved.`);
-const dead = Object.fromEntries(gone.map(url => [url, Math.max(1, (before[url] ?? 0) + strike)]));
-writeFileSync(file('status.json'), JSON.stringify({ checked: today, dead }, null, 1) + '\n');
-console.log(`${gone.length} of ${tools.length} missing, ${Object.values(dead).filter(n => n >= 2).length} hidden`);
+async function main() {
+  const file = name => new URL(`../data/${name}`, import.meta.url);
+  const tools = JSON.parse(readFileSync(file('tools.json'), 'utf8'));
+  const { checked, dead: before, stale: staleBefore = {} } = JSON.parse(readFileSync(file('status.json'), 'utf8'));
+  const today = new Date().toISOString().slice(0, 10);
+  const strike = checked === today ? 0 : 1; // running it twice in a day isn't a second week
 
-// Prefilled links are only reported, for a person to fix in js/links.js.
-const sample = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace' };
-const prefilled = new Map(LINKS.map(l => [fill(l.url, { q: sample[l.types[0]], c: 'Cloudflare' }), l.name]));
-for (const url of await check(prefilled.keys())) console.log(`::warning::Prefilled link may be broken: ${prefilled.get(url)} ${url}`);
+  const gone = await check(tools.map(t => t.url));
+  if (gone.length > tools.length * 0.3) throw new Error(`${gone.length} of ${tools.length} looked missing. That points to a network problem, so nothing was saved.`);
+  const dead = Object.fromEntries(gone.map(url => [url, Math.max(1, (before[url] ?? 0) + strike)]));
+  // Only api.github.com gets the token. If it won't answer, last week's label is kept.
+  const headers = { 'user-agent': 'BosaTek-OSINT-link-check', ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) };
+  const stale = {};
+  for (const { url } of tools) {
+    const repo = repoOf(url);
+    if (!repo) continue;
+    const res = await fetch(`https://api.github.com/repos/${repo}`, { headers, signal: AbortSignal.timeout(20000) }).catch(() => null);
+    const note = res?.ok ? staleNote(await res.json()) : staleBefore[url];
+    if (note) stale[url] = note;
+  }
+  writeFileSync(file('status.json'), JSON.stringify({ checked: today, dead, stale }, null, 1) + '\n');
+  console.log(`${Object.keys(stale).length} GitHub tools labelled as unmaintained`);
+  console.log(`${gone.length} of ${tools.length} missing, ${Object.values(dead).filter(n => n >= 2).length} hidden`);
+
+  // Prefilled links are only reported, for a person to fix in js/links.js.
+  const sample = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace' };
+  const prefilled = new Map(LINKS.map(l => [fill(l.url, { q: sample[l.types[0]], c: 'Cloudflare' }), l.name]));
+  for (const url of await check(prefilled.keys())) console.log(`::warning::Prefilled link may be broken: ${prefilled.get(url)} ${url}`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

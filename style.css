@@ -97,6 +97,7 @@ legend { float: left; margin-right: .5rem; padding: .35rem 0; color: var(--mist)
 #ledger li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; }
 #ledger span { color: var(--mist); }
 #ledger .failed span { color: var(--red); }
+#ledger .partial span { color: var(--lamp); }
 #ledger .asking span::after { content: ''; display: inline-block; width: .6em; height: .6em; margin-left: .4em; border: 2px solid var(--line); border-top-color: var(--paper); border-radius: 50%; animation: turn .8s linear infinite; }
 @keyframes turn { to { rotate: 1turn; } }
 .link { min-height: 0; padding: 0 .15rem; border: 0; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: .2em; }

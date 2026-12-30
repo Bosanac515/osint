@@ -1,7 +1,7 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=8c0f776c2b';
-import { describePort } from './issues.js?v=8c0f776c2b';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=8c0f776c2b';
+import { tabKey } from './dom.js?v=47b73d7fda';
+import { describePort } from './issues.js?v=47b73d7fda';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=47b73d7fda';
 
 const MAX_BYTES = 15e6;
 
@@ -193,7 +193,11 @@ export const SOURCES = [
   { id: 'certs', name: 'Certificate logs', host: 'crt.sh', types: ['domain'], run: async ({ value, signal }) => {
     try { return parseCrt(await get(`https://crt.sh/?q=${value}&deduplicate=Y&output=json`, { signal, wait: 45000 }), value); } catch (e) {
       if (signal.aborted) throw e;
-      try { return parseCertspotter(await get(`https://api.certspotter.com/v1/issuances?domain=${value}&include_subdomains=true&expand=dns_names`, { signal }), value); } catch { throw e; }
+      try {
+        const rows = parseCertspotter(await get(`https://api.certspotter.com/v1/issuances?domain=${value}&include_subdomains=true&expand=dns_names`, { signal }), value);
+        rows.partial = 'from a backup, may be incomplete';
+        return rows;
+      } catch { throw e; }
     }
   } },
   { id: 'hackertarget', name: 'HackerTarget', host: 'api.hackertarget.com', types: ['domain'], run: async ({ value, signal }) =>
