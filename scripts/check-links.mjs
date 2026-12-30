@@ -6,7 +6,9 @@ import { fill } from '../js/lib.js';
 
 const file = name => new URL(`../data/${name}`, import.meta.url);
 const tools = JSON.parse(readFileSync(file('tools.json'), 'utf8'));
-const before = JSON.parse(readFileSync(file('status.json'), 'utf8')).dead;
+const { checked, dead: before } = JSON.parse(readFileSync(file('status.json'), 'utf8'));
+const today = new Date().toISOString().slice(0, 10);
+const strike = checked === today ? 0 : 1; // running it twice in a day isn't a second week
 
 async function missing(url) {
   try {
@@ -23,8 +25,8 @@ async function check(urls) {
 
 const gone = await check(tools.map(t => t.url));
 if (gone.length > tools.length * 0.3) throw new Error(`${gone.length} of ${tools.length} looked missing. That points to a network problem, so nothing was saved.`);
-const dead = Object.fromEntries(gone.map(url => [url, (before[url] ?? 0) + 1]));
-writeFileSync(file('status.json'), JSON.stringify({ checked: new Date().toISOString().slice(0, 10), dead }, null, 1) + '\n');
+const dead = Object.fromEntries(gone.map(url => [url, Math.max(1, (before[url] ?? 0) + strike)]));
+writeFileSync(file('status.json'), JSON.stringify({ checked: today, dead }, null, 1) + '\n');
 console.log(`${gone.length} of ${tools.length} missing, ${Object.values(dead).filter(n => n >= 2).length} hidden`);
 
 // Prefilled links are only reported, for a person to fix in js/links.js.
