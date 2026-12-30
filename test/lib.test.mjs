@@ -4,6 +4,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as L from '../js/lib.js';
 import { LINKS } from '../js/links.js';
 import { SOURCES } from '../js/sources.js';
+import { DEEP } from '../js/deep.js';
+import { ISSUES, describePort, issuesFromName, observations } from '../js/issues.js';
+import { allObservations, buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toJson, toMarkdown } from '../js/report.js';
+import { toDocx } from '../js/docx.js';
+import { files, stamped } from '../scripts/stamp.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -96,11 +101,11 @@ test('page policy: allows every source host, and nothing weak', () => {
   const csp = read('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.ok(!/unsafe|\*|http:|data:|blob:/.test(csp));
   const allowed = new Set(csp.match(/connect-src ([^;]+)/)[1].split(' '));
-  const used = new Set([...(read('js/sources.js') + read('js/ai.js')).matchAll(/(?:get\(`|=> `|'|WD = '|`)(https:\/\/[a-z0-9.-]+)(?=[/'`])/g)].map(m => m[1]));
-  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io']);
+  const used = new Set([...(read('js/sources.js') + read('js/ai.js') + read('js/deep.js')).matchAll(/(?:get\(`|=> `|'|WD = '|`)(https:\/\/[a-z0-9.-]+)(?=[/'`])/g)].map(m => m[1]));
+  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io']);
   for (const host of used) assert.ok(allowed.has(host) || pages.has(host), `${host} is missing from connect-src`);
   for (const host of allowed) assert.ok(host === "'self'" || used.has(host), `${host} is allowed but unused`);
-  for (const s of SOURCES) if (s.host.includes('.')) assert.ok(allowed.has('https://' + s.host), s.host);
+  for (const s of [...SOURCES, ...DEEP]) if (s.host.includes('.')) assert.ok(allowed.has('https://' + s.host), s.host);
 });
 
 test('no HTML injection sinks, no inline code, no keys in the repo', () => {
@@ -115,4 +120,91 @@ test('tool list is clean', () => {
   assert.ok(tools.length > 500);
   for (const t of tools) { assert.ok(L.safeUrl(t.url) && t.name && t.about && t.category, t.name); assert.ok(!/[<>]script/i.test(t.about)); }
   assert.equal(new Set(tools.map(t => t.url)).size, tools.length);
+});
+
+const run = (extra = {}) => ({
+  subject: { type: 'domain', value: 'acme.com' }, deep: true, dismissed: new Set(), sources: [{ name: 'Certificate logs', text: '3 found' }],
+  findings: [
+    { group: 'Subdomains', value: 'staging.acme.com', live: 'Live at 203.0.113.7', ips: ['203.0.113.7'], issues: ['nonprod'], sources: ['Certificate logs'] },
+    { group: 'Subdomains', value: 'gone.acme.com', live: 'Doesn’t resolve', ips: [], dead: true, issues: [], sources: ['Certificate logs'] },
+    { group: 'Exposed services', value: '203.0.113.7 port 3389', note: 'Remote Desktop on staging.acme.com', issues: ['risky-port'], sources: ['Open services'] },
+    { group: 'Mail', value: '=HYPERLINK("https://evil.test")', note: '<b>&"\u0000\u202e]]>', issues: [], sources: ['x'] },
+    { group: 'Mail', value: 'No DMARC record', issues: ['dmarc-missing'], aside: true, sources: ['x'] },
+  ], ...extra,
+});
+const report = runs => buildReport({ runs, client: 'Acme', author: '', summary: defaultSummary(runs, 'today'), steps: defaultSteps(runs), pins: [{ value: 'a|b', group: 'Mail', note: '', comment: 'ok' }], notes: 'check vpn', date: 'today' });
+
+test('observations: most urgent first, and set-aside or left-out ones disappear', () => {
+  assert.deepEqual(observations(run().findings).map(o => o.id), ['risky-port', 'nonprod']);
+  assert.deepEqual(observations(run().findings, new Set(['risky-port'])).map(o => o.id), ['nonprod']);
+  assert.equal(allObservations([run(), run()])[0].evidence.length, 2);
+  for (const [id, i] of Object.entries(ISSUES)) assert.ok(['High', 'Medium', 'Low', 'Note'].includes(i.p) && i.title && i.why, id);
+  const used = new Set((read('js/lib.js') + read('js/sources.js') + read('js/deep.js') + read('js/issues.js').split('const RISKY')[1]).match(/'[a-z0-9-]+'/g).map(s => s.slice(1, -1)));
+  for (const id of Object.keys(ISSUES)) assert.ok(used.has(id), `${id} is never raised`);
+});
+
+test('host names: spots test and remote access hosts without false alarms', () => {
+  assert.deepEqual(issuesFromName('vpn2.staging.acme.com', 'acme.com'), ['nonprod', 'remote']);
+  for (const h of ['latest.acme.com', 'developers.acme.com', 'goldmine.acme.com', 'acme.com']) assert.deepEqual(issuesFromName(h, 'acme.com'), [], h);
+  assert.deepEqual(issuesFromName('dev.com', 'dev.com'), []);
+  assert.deepEqual([describePort(3389).issues, describePort(22).issues, describePort(4444).name], [['risky-port'], [], 'Unknown service']);
+});
+
+test('mail checks: SPF lookups, DKIM size, expiry', async () => {
+  const txt = { 'a.com': ['v=spf1 include:b.com a mx ip4:1.2.3.4 -all'], 'b.com': ['v=spf1 include:a.com include:c.com ~all'], 'c.com': [] };
+  assert.equal(await L.spfLookups('a.com', async n => txt[n] ?? []), 5);
+  assert.deepEqual([L.dkimBits('v=DKIM1; p=' + 'A'.repeat(216)), L.dkimBits('p=' + 'A'.repeat(392)), L.dkimBits('k=ed25519; p=abc'), L.dkimBits('p=')], [1024, 2048, null, null]);
+  const rdap = d => L.parseRdap({ events: [{ eventAction: 'expiration', eventDate: d }] }, Date.parse('2026-12-30'))[0].issues;
+  assert.deepEqual([rdap('2027-01-15'), rdap('2028-01-15')], [['expiring'], undefined]);
+  assert.deepEqual(L.mailPolicy(['v=spf1 +all'], []).map(f => f.issues), [['dmarc-missing'], ['spf-open']]);
+});
+
+test('lookalikes are valid, unique and never the domain itself', () => {
+  const names = L.lookalikes('acme-labs.co.uk');
+  assert.ok(names.includes('acme-1abs.co.uk') && names.includes('acme-labs.com') && !names.includes('acme-labs.co.uk'));
+  assert.ok(names.every(n => /^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(n)) && new Set(names).size === names.length && names.length <= 160);
+  assert.ok(L.lookalikes('ab.io').length < 60);
+});
+
+test('AI drafts: hidden names, plain text, and invented facts get flagged', () => {
+  const r = L.makeRedactor(['acme.com', 'acme']), sent = draftRequest([run()], r);
+  assert.ok(!/acme/i.test(sent));
+  const d = L.readAiDraft(JSON.stringify({ summary: 'See staging.target.example\u202e.', next_steps: ['Check 203.0.113.7', '', 7] }), r);
+  assert.deepEqual(d, { summary: 'See staging.acme.com .', steps: ['Check 203.0.113.7', '7'] });
+  assert.deepEqual(L.ungrounded('staging.acme.com on 203.0.113.7 has CVE-2024-1 and 12 hosts at evil.test', r.show(sent)), ['cve-2024-1', '12', 'evil.test']);
+  assert.deepEqual(L.ungrounded('42 servers, 1,234 accounts, see acme.com', 'CVE-2021-44228 1234 vpn.acme.com'), ['42']);
+  assert.throws(() => L.readAiDraft('nope', r), SyntaxError);
+});
+
+test('report: says what was found, and leaves out what you set aside', () => {
+  const md = toMarkdown(report([run()]));
+  assert.match(md, /2 host names were found, and 1 of them is live/);
+  assert.ok(md.includes('Admin or database services are open') && !md.includes('DMARC') && md.includes('a\\|b') && !md.includes('<b>'));
+  assert.equal(hostList([run()]), 'staging.acme.com\n');
+  assert.equal(JSON.parse(toJson([run()], 'x')).targets[0].observations[0].id, 'risky-port');
+  assert.doesNotThrow(() => report([]));
+});
+
+test('spreadsheet cells cannot run as formulas', () => {
+  const csv = toCsv([run()]);
+  assert.ok(csv.includes('"\'=HYPERLINK(""https://evil.test"")"'));
+  assert.ok(!/(^|,)"[=+@-]/m.test(csv));
+});
+
+test('Word file: valid zip, and hostile text stays text', () => {
+  const bytes = Buffer.concat(toDocx(report([run()])).map(p => Buffer.from(p)));
+  assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+  assert.equal(bytes.readUInt16LE(bytes.length - 12), 7);
+  const xml = bytes.toString('utf8');
+  assert.ok(xml.includes('&lt;b&gt;&amp;') && !xml.includes('<b>') && !/word\/document\.xml[^]*\u0000\]\]/.test(xml));
+});
+
+test('known-exploited list is present', () => {
+  const kev = JSON.parse(read('data/kev.json'));
+  assert.ok(Object.keys(kev.cves).length > 1000 && /^\d{4}-\d\d-\d\d$/.test(kev.updated) && kev.cves['CVE-2021-44228']);
+});
+
+test('scripts carry the current version (if this fails, run `npm run stamp`)', () => {
+  for (const f of files) assert.ok(read(f) === stamped(f), f);
+  assert.match(read('index.html'), /app\.js\?v=[0-9a-f]{10}"[^]*style\.css\?v=|style\.css\?v=[^]*app\.js\?v=[0-9a-f]{10}"/);
 });

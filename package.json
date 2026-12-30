@@ -2,5 +2,5 @@
   "name": "bosatek-osint",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "scripts": { "test": "node --test", "stamp": "node scripts/stamp.mjs" }
 }

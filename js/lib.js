@@ -116,7 +116,7 @@ export function parseHostSearch(text, root) {
 export const parseHostList = (list, root) => list.map(h => String(h).toLowerCase()).filter(h => inScope(h, root))
   .map(value => ({ group: 'Subdomains', value, kind: 'domain' }));
 
-export function parseRdap(json) {
+export function parseRdap(json, now = Date.now()) {
   const name = role => {
     const entity = json.entities?.find(e => e.roles?.includes(role));
     const card = entity?.vcardArray?.[1] ?? [];
@@ -124,9 +124,11 @@ export function parseRdap(json) {
   };
   const when = action => day(json.events?.find(e => e.eventAction === action)?.eventDate);
   const row = (note, value) => value && String(value).trim() && { group: 'Registration', value: String(value), note };
+  const expires = row('Expires', when('expiration'));
+  if (expires && Date.parse(expires.value) - now < 60 * 864e5) expires.issues = ['expiring'];
   return [
     row('Registrant', name('registrant')), row('Registrar', name('registrar')),
-    row('Registered', when('registration')), row('Expires', when('expiration')), row('Last changed', when('last changed')),
+    row('Registered', when('registration')), expires, row('Last changed', when('last changed')),
     row('Name servers', json.nameservers?.map(n => n.ldhName?.toLowerCase()).join(', ')),
     row('DNSSEC', json.secureDNS ? (json.secureDNS.delegationSigned ? 'Signed' : 'Not signed') : ''),
   ].filter(Boolean);
@@ -153,7 +155,7 @@ export function servicesFrom(records) {
   return [...found].map(([value, note]) => ({ group: 'Services in use', value, note }));
 }
 
-const DNS_TYPES = { 1: 'A', 2: 'NS', 5: 'CNAME', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA' };
+const DNS_TYPES = { 1: 'A', 2: 'NS', 5: 'CNAME', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 257: 'CAA' };
 export const dnsRecords = json => (json.Answer ?? []).map(a => ({
   type: DNS_TYPES[a.type] ?? String(a.type),
   data: a.type === 16 ? String(a.data).replace(/^"|"$/g, '').replace(/"\s*"/g, '') : String(a.data).replace(/\.$/, ''),
@@ -165,8 +167,8 @@ export function mailPolicy(txt, dmarc) {
   const p = policy?.match(/;\s*p=(\w+)/i)?.[1]?.toLowerCase();
   const verdict = { none: 'Watch-only: spoofed mail still gets delivered', quarantine: 'Spoofed mail goes to spam', reject: 'Spoofed mail is refused' };
   return [
-    { group: 'Mail', value: policy ? `DMARC: ${p ?? 'no policy set'}` : 'No DMARC record', note: policy ? verdict[p] ?? '' : 'Nothing tells receivers to block spoofed mail' },
-    { group: 'Mail', value: spf ? `SPF: ${spf.match(/[-~?+]all\b/)?.[0] ?? 'no “all” rule'}` : 'No SPF record', note: spf ?? 'Any server can claim to send for this domain' },
+    { group: 'Mail', value: policy ? `DMARC: ${p ?? 'no policy set'}` : 'No DMARC record', note: policy ? verdict[p] ?? '' : 'Nothing tells receivers to block spoofed mail', issues: !policy ? ['dmarc-missing'] : p === 'none' ? ['dmarc-none'] : [] },
+    { group: 'Mail', value: spf ? `SPF: ${spf.match(/[-~?+]all\b/)?.[0] ?? 'no “all” rule'}` : 'No SPF record', note: spf ?? 'Any server can claim to send for this domain', issues: !spf ? ['spf-missing'] : /\+all\b/i.test(spf) ? ['spf-open'] : [] },
   ];
 }
 
@@ -179,7 +181,7 @@ export function parseSec(json) {
   const label = { '10-K': 'Annual report', '20-F': 'Annual report', 'DEF 14A': 'Proxy statement: leadership and board', '10-Q': 'Quarterly report' };
   const seen = new Set();
   (r.form ?? []).forEach((form, i) => {
-    if (form === '8-K' && r.items?.[i]?.split(',').includes('1.05')) out.push({ group: 'SEC filings', value: `Cybersecurity incident reported ${r.filingDate[i]}`, note: '8-K, item 1.05', href: link(i) });
+    if (form === '8-K' && r.items?.[i]?.split(',').includes('1.05')) out.push({ group: 'SEC filings', value: `Cybersecurity incident reported ${r.filingDate[i]}`, note: '8-K, item 1.05', href: link(i), issues: ['incident'] });
     else if (label[form] && !seen.has(form)) { seen.add(form); out.push({ group: 'SEC filings', value: `${label[form]}, ${r.filingDate[i]}`, note: form, href: link(i) }); }
   });
   return out;
@@ -190,6 +192,47 @@ export const parseGleif = json => (json.data ?? []).map(({ id, attributes: { ent
   note: [[e.headquartersAddress?.city, e.headquartersAddress?.country].filter(Boolean).join(', '), e.jurisdiction && `registered in ${e.jurisdiction}`, e.status !== 'ACTIVE' && e.status?.toLowerCase()].filter(Boolean).join('; '),
   href: `https://search.gleif.org/#/record/${encodeURIComponent(id)}`,
 }));
+
+/** How many DNS lookups an SPF record costs. Receivers may reject the record past 10. Stops counting at 21. */
+export async function spfLookups(domain, txt) {
+  let count = 0;
+  const seen = new Set();
+  async function visit(name) {
+    if (seen.has(name) || count > 20) return;
+    seen.add(name);
+    const record = (await txt(name)).find(t => /^v=spf1/i.test(t)) ?? '';
+    for (const part of record.toLowerCase().split(/\s+/)) {
+      const [, next] = part.match(/^[+?~-]?(?:include:|redirect=)([a-z0-9._-]+)$/) ?? [];
+      if (next || /^[+?~-]?(a|mx|ptr|exists)([:/]|$)/.test(part)) count++;
+      if (next) await visit(next);
+    }
+  }
+  await visit(domain);
+  return count;
+}
+
+/** Rough RSA key size from the length of the published key. */
+export function dkimBits(record) {
+  if (/k=ed25519/i.test(record)) return null;
+  const length = (record.match(/p=([A-Za-z0-9+/=\s]+)/)?.[1] ?? '').replace(/\s/g, '').length;
+  return length < 100 ? null : length < 250 ? 1024 : length < 450 ? 2048 : 4096;
+}
+
+/** Names someone might register to pass as this domain. */
+export function lookalikes(root) {
+  const [label, ...rest] = root.split('.'), end = rest.join('.');
+  const swaps = { o: '0', l: '1', i: '1', e: '3', s: '5', m: 'rn', w: 'vv', g: 'q', u: 'v' };
+  const out = new Set();
+  const add = l => { if (/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(l) && l !== label) out.add(`${l}.${end}`); };
+  for (let i = 0; i < label.length; i++) {
+    const [before, c, after] = [label.slice(0, i), label[i], label.slice(i + 1)];
+    if (swaps[c]) add(before + swaps[c] + after);
+    if (label.length > 4) { add(before + after); add(before + c + c + after); if (after) add(before + after[0] + c + after.slice(1)); }
+  }
+  for (const w of ['login', 'mail', 'support', 'secure', 'portal', 'hr', 'it', 'help']) { add(`${label}-${w}`); add(`${w}-${label}`); add(label + w); }
+  for (const tld of ['com', 'net', 'org', 'co', 'io', 'us', 'info', 'biz', 'online', 'app', 'cloud']) if (tld !== end) out.add(`${label}.${tld}`);
+  return [...out].slice(0, 160);
+}
 
 // --- Email format finder ----------------------------------------------------------------
 
@@ -237,6 +280,14 @@ export function makeRedactor(names) {
   return { hide: swapper(0, 1), show: swapper(1, 0) };
 }
 
+/** Hosts, addresses, CVEs and figures the AI mentions that weren't in what it was given. */
+export function ungrounded(text, source) {
+  const facts = t => t.toLowerCase().match(/cve-\d{4}-\d+|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\b\d[\d,.]*\d\b|\b\d\b/g) ?? [];
+  const known = new Set(facts(source).map(f => f.replaceAll(',', '')));
+  // Numbers must match whole ("42" isn't in "CVE-2021-44228"); a parent domain of a known host is fine.
+  return [...new Set(facts(text).filter(f => !known.has(f.replaceAll(',', '')) && !(/[a-z]{2}$/.test(f) && source.toLowerCase().includes(f))))];
+}
+
 export const AI_LIMIT = 80;
 
 export function aiRequest(subject, findings, tools, redact) {
@@ -244,10 +295,19 @@ export function aiRequest(subject, findings, tools, redact) {
   return JSON.stringify({ target_type: subject.type, findings: rows, tools: tools.map(t => ({ id: t.id, name: t.name, use: t.about })) }, null, 1);
 }
 
+const tidy = (s, max) => s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max).trim();
+
+/** A draft summary and next steps, as plain text with the real names put back. */
+export function readAiDraft(text, redact) {
+  const reply = JSON.parse(text);
+  const steps = (Array.isArray(reply.next_steps) ? reply.next_steps : []).slice(0, 8).map(s => tidy(redact.show(String(s)), 300)).filter(Boolean);
+  return { summary: tidy(redact.show(String(reply.summary ?? '')), 1500), steps };
+}
+
 /** The model's reply is untrusted: keep only known ids, known verdicts and short plain text. */
 export function readAiReply(text, findingIds, toolIds, redact) {
   const reply = JSON.parse(text);
-  const clean = s => redact.show(String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 240).trim());
+  const clean = s => tidy(redact.show(String(s ?? '')), 240);
   const list = v => (Array.isArray(v) ? v : []);
   const seen = new Set();
   return {

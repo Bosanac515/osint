@@ -1,5 +1,6 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseSec, servicesFrom } from './lib.js';
+import { describePort } from './issues.js?v=6b01673acd';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseSec, servicesFrom } from './lib.js?v=6b01673acd';
 
 const MAX_BYTES = 15e6;
 
@@ -30,6 +31,70 @@ export async function get(url, { signal, as = 'json', wait = 20000, headers, all
 
 const DOH = 'https://cloudflare-dns.com/dns-query';
 export const dns = async (name, type, signal) => dnsRecords(await get(`${DOH}?name=${encodeURIComponent(name)}&type=${type}`, { signal, headers: { accept: 'application/dns-json' } }));
+
+/** Follows a name to its addresses. `missing` means DNS says the name, or what it points to, doesn't exist. */
+export async function resolve(name, signal) {
+  const ask = type => get(`${DOH}?name=${encodeURIComponent(name)}&type=${type}`, { signal, headers: { accept: 'application/dns-json' } });
+  let json = await ask('A');
+  if (json.Status !== 3 && !dnsRecords(json).some(r => r.type === 'A')) json = await ask('AAAA');
+  if (json.Status !== 0 && json.Status !== 3) throw new Error('DNS error');
+  const records = dnsRecords(json);
+  return { missing: json.Status === 3, cnames: records.filter(r => r.type === 'CNAME').map(r => r.data.toLowerCase()), ips: records.filter(r => ['A', 'AAAA'].includes(r.type)).map(r => r.data) };
+}
+
+// Addresses on these networks are shared by thousands of sites, so their ports and versions say nothing about the target.
+const SHARED = /cloudflare|akamai|fastly|incapsula|imperva|sucuri|edgecast|github|squarespace|shopify|weebly|wix|automattic|netlify|vercel/i;
+const MAX_IPS = 60;
+let kev; // CISA's known-exploited list, copied into this site weekly
+
+/** Looks up what Shodan has already seen on each address, then ranks possible CVEs by how likely they are to be used. */
+export async function exposure(ips, signal, tell = () => {}) {
+  const list = [...ips.keys()].slice(0, MAX_IPS), queue = [...list], out = [], owners = new Map(), cves = new Map();
+  let done = 0, failed = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let ip; (ip = queue.shift());) {
+      try {
+        const [seen, net] = await Promise.all([
+          get(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`, { signal, allow: [404] }),
+          get(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${encodeURIComponent(ip)}`, { signal }),
+        ]);
+        const owner = net.data.asns[0]?.holder ?? 'Unknown network', shared = SHARED.test(owner) || !!seen?.tags?.includes('cdn');
+        const entry = owners.get(owner) ?? { ips: [], hosts: new Set(), shared };
+        entry.ips.push(ip); for (const h of ips.get(ip)) entry.hosts.add(h);
+        owners.set(owner, entry);
+        if (seen && !shared) {
+          const where = ips.get(ip).slice(0, 3).join(', ');
+          for (const port of seen.ports.filter(p => p !== 80 && p !== 443)) {
+            const { name, issues } = describePort(port);
+            out.push({ group: 'Exposed services', value: `${ip} port ${port}`, note: [name, where].filter(Boolean).join(' on '), issues, href: `https://www.shodan.io/host/${encodeURIComponent(ip)}` });
+          }
+          for (const id of seen.vulns) cves.set(id, [...(cves.get(id) ?? []), ip]);
+        }
+      } catch (e) { if (signal?.aborted) throw e; failed++; }
+      if (++done % 5 === 0) tell(`${done} of ${list.length}`);
+    }
+  }));
+  if (list.length && failed === list.length) throw new Error('Didn’t answer');
+  for (const [owner, o] of owners) out.push({ group: 'Network', value: owner, note: `${o.ips.length} address${o.ips.length === 1 ? '' : 'es'}${o.hosts.size ? ` for ${o.hosts.size} host${o.hosts.size === 1 ? '' : 's'}` : ''}${o.shared ? '. Shared network, so its ports and versions were ignored' : ''}` });
+  return [...out, ...await rankCves(cves, signal)];
+}
+
+async function rankCves(cves, signal) {
+  if (!cves.size) return [];
+  kev ??= await (await fetch('data/kev.json')).json();
+  const ids = [...cves.keys()], scores = new Map();
+  for (let i = 0; i < Math.min(ids.length, 300); i += 100) {
+    const { data } = await get(`https://api.first.org/data/v1/epss?limit=100&cve=${ids.slice(i, i + 100).join(',')}`, { signal }).catch(() => ({ data: [] }));
+    for (const d of data) scores.set(d.cve, Number(d.epss));
+  }
+  const rows = ids.map(id => ({ id, known: Object.hasOwn(kev.cves, id) ? kev.cves[id] : '', score: scores.get(id) ?? 0, ips: cves.get(id) }))
+    .sort((a, b) => !!b.known - !!a.known || b.score - a.score);
+  const matter = rows.filter(r => r.known || r.score >= 0.5), rest = rows.length - matter.length;
+  return [...matter.map(r => ({
+    group: 'Possible vulnerabilities', value: r.id, href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(r.id)}`, issues: [r.known ? 'kev' : 'cve-likely'],
+    note: [r.known && `${r.known}, used in real attacks`, r.score && `${Math.round(r.score * 100)}% chance of attack in 30 days`, `matched by version on ${r.ips.slice(0, 3).join(', ')}`].filter(Boolean).join('; '),
+  })), ...(rest ? [{ group: 'Possible vulnerabilities', value: `${rest} lower-risk match${rest === 1 ? '' : 'es'}`, note: 'Matched by version only, and unlikely to be attacked soon' }] : [])];
+}
 
 // shortcut: registries checked by hand to allow browser lookups, other endings fall back to the ICANN link
 export const RDAP = {
@@ -120,29 +185,25 @@ export const SOURCES = [
     parseHostList(await get(`https://anubisdb.com/anubis/subdomains/${value}`, { signal, allow: [404] }) ?? [], value) },
   { id: 'hibp', name: 'Have I Been Pwned', host: 'haveibeenpwned.com', types: ['domain'], run: async ({ value, signal }) =>
     (await get(`https://haveibeenpwned.com/api/v3/breaches?domain=${value}`, { signal })).map(b => ({
-      group: 'Known breaches', value: b.Title, note: `${b.BreachDate}; ${Number(b.PwnCount).toLocaleString('en-US')} accounts; ${b.DataClasses.slice(0, 5).join(', ')}`, href: `https://haveibeenpwned.com/Breach/${encodeURIComponent(b.Name)}` })) },
+      group: 'Known breaches', value: b.Title, note: `${b.BreachDate}; ${Number(b.PwnCount).toLocaleString('en-US')} accounts; ${b.DataClasses.slice(0, 5).join(', ')}`, href: `https://haveibeenpwned.com/Breach/${encodeURIComponent(b.Name)}`, issues: ['breach'] })) },
 
   { id: 'ripestat', name: 'RIPEstat', host: 'stat.ripe.net', types: ['ip'], run: async ({ value, signal }) => {
-    const [net, abuse] = await Promise.all(['prefix-overview', 'abuse-contact-finder'].map(call => get(`https://stat.ripe.net/data/${call}/data.json?resource=${encodeURIComponent(value)}`, { signal })));
+    const [net, abuse, geo] = await Promise.all(['prefix-overview', 'abuse-contact-finder', 'maxmind-geo-lite'].map(call => get(`https://stat.ripe.net/data/${call}/data.json?resource=${encodeURIComponent(value)}`, { signal })));
     return [...net.data.asns.map(a => ({ group: 'Network', value: a.holder, note: `AS${a.asn}, ${net.data.resource}` })),
-      ...abuse.data.abuse_contacts.map(c => ({ group: 'Network', value: c, note: 'Abuse contact' }))];
+      ...abuse.data.abuse_contacts.map(c => ({ group: 'Network', value: c, note: 'Abuse contact' })),
+      ...geo.data.located_resources.slice(0, 1).flatMap(g => g.locations.slice(0, 1)).map(l => ({ group: 'Location', value: [l.city, l.country].filter(Boolean).join(', '), note: 'Estimate from the IP range, often wrong at city level' }))];
   } },
   { id: 'ptr', name: 'Cloudflare DNS', host: 'cloudflare-dns.com', types: ['ip'], run: async ({ value, signal }) => (value.includes(':') ? []
     : (await dns(value.split('.').reverse().join('.') + '.in-addr.arpa', 'PTR', signal)).filter(r => r.type === 'PTR').map(r => ({ group: 'Hostnames', value: r.data, note: 'Reverse DNS', kind: 'domain' }))) },
   { id: 'internetdb', name: 'Shodan InternetDB', host: 'internetdb.shodan.io', types: ['ip'], run: async ({ value, signal }) => {
     const d = await get(`https://internetdb.shodan.io/${encodeURIComponent(value)}`, { signal, allow: [404] });
     return !d ? [] : [
-      ...d.ports.map(p => ({ group: 'Open ports', value: String(p), note: 'Seen in Shodan’s weekly scan' })),
+      ...d.ports.map(p => ({ group: 'Open ports', value: String(p), note: `${describePort(p).name}, seen in Shodan’s weekly scan`, issues: describePort(p).issues })),
       ...d.hostnames.map(value => ({ group: 'Hostnames', value, kind: 'domain' })),
       ...d.cpes.map(value => ({ group: 'Software', value })),
       ...d.tags.map(value => ({ group: 'Tags', value })),
-      ...d.vulns.map(value => ({ group: 'Possible vulnerabilities', value, note: 'Guessed from the version banner, not tested', href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(value)}` })),
+      ...await rankCves(new Map(d.vulns.map(v => [v, [value]])), signal),
     ];
-  } },
-  { id: 'ipwho', name: 'ipwho.is', host: 'ipwho.is', types: ['ip'], run: async ({ value, signal }) => {
-    const d = await get(`https://ipwho.is/${encodeURIComponent(value)}`, { signal });
-    if (!d.success) return [];
-    return [{ group: 'Location', value: [d.city, d.region, d.country].filter(Boolean).join(', '), note: 'Estimate from the IP range, often wrong at city level' }];
   } },
 
   profile('github', 'GitHub', 'api.github.com', u => `https://api.github.com/users/${u}`, u => `https://github.com/${u}`, d => d?.login),

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'self' https://www.wikidata.org https://data.sec.gov https://api.gleif.org https://api.github.com https://cloudflare-dns.com https://login.microsoftonline.com https://crt.sh https://api.certspotter.com https://api.hackertarget.com https://anubisdb.com https://haveibeenpwned.com https://stat.ripe.net https://internetdb.shodan.io https://ipwho.is https://gitlab.com https://registry.npmjs.org https://dev.to https://hacker-news.firebaseio.com https://public.api.bsky.app https://keybase.io https://rdap.verisign.com https://rdap.publicinterestregistry.org https://rdap.identitydigital.services https://pubapi.registry.google https://rdap.nic.gov https://rdap.nic.bank https://rdap.nic.biz https://rdap.ca.fury.ca https://rdap.registry.cloud https://rdap.nic.fr https://rdap.nixiregistry.in https://rdap.sidn.nl https://rdap.radix.host https://rdap.nominet.uk https://rdap.centralnic.com https://rdap.cctld.au https://api.groq.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'self' https://www.wikidata.org https://data.sec.gov https://api.gleif.org https://api.github.com https://cloudflare-dns.com https://login.microsoftonline.com https://crt.sh https://api.certspotter.com https://api.hackertarget.com https://anubisdb.com https://haveibeenpwned.com https://stat.ripe.net https://internetdb.shodan.io https://gitlab.com https://registry.npmjs.org https://dev.to https://hacker-news.firebaseio.com https://public.api.bsky.app https://keybase.io https://rdap.verisign.com https://rdap.publicinterestregistry.org https://rdap.identitydigital.services https://pubapi.registry.google https://rdap.nic.gov https://rdap.nic.bank https://rdap.nic.biz https://rdap.ca.fury.ca https://rdap.registry.cloud https://rdap.nic.fr https://rdap.nixiregistry.in https://rdap.sidn.nl https://rdap.radix.host https://rdap.nominet.uk https://rdap.centralnic.com https://rdap.cctld.au https://api.first.org https://api.groq.com">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
-<script type="module" src="js/app.js"></script>
+<link rel="stylesheet" href="style.css?v=6b01673acd">
+<script type="module" src="js/app.js?v=6b01673acd"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -29,7 +29,7 @@
   </header>
   <div class="wrap intro">
     <h1>Look up a company, a domain or a name.</h1>
-    <p class="lede">One search asks the public record and lines up the right tools. This site keeps no log of what you look for.</p>
+    <p class="lede">One search asks the public record, explains what stands out and helps you write it up. This site keeps no log of what you look for.</p>
   </div>
   <form id="search" class="wrap" autocomplete="off" novalidate>
     <div class="field">
@@ -48,7 +48,9 @@
 </div>
 
 <main id="results" class="wrap" hidden tabindex="-1" aria-label="Results">
-  <div class="title"><h2 id="subject"></h2><p id="progress" role="status"></p><button type="button" class="ai" id="run-ai">Review with AI</button></div>
+  <div class="title"><h2 id="subject"></h2><p id="progress" role="status"></p>
+    <div class="next"><button type="button" class="primary" id="run-deep">Run deep check</button><button type="button" id="run-writeup">Write it up</button><button type="button" class="ai" id="run-ai">Review with AI</button></div></div>
+  <p id="session"></p>
   <ul id="ledger" aria-label="Services asked"></ul>
   <div class="columns">
     <div id="findings"></div>
@@ -79,6 +81,7 @@
 
 <footer class="wrap">
   <p>Public sources only. Look up what you have permission to research, and check a result before you rely on it.</p>
+  <p>IP data from Shodan InternetDB and RIPEstat, breach data from Have I Been Pwned, attack scores from FIRST EPSS, known-exploited list from CISA.</p>
   <p>Tool list based on the <a href="https://github.com/lockfale/OSINT-Framework" target="_blank" rel="noopener noreferrer">OSINT Framework</a> by Justin Nordine. <a href="https://github.com/Bosanac515/osint" target="_blank" rel="noopener noreferrer">Source code</a></p>
 </footer>
 
@@ -112,6 +115,32 @@
     <div class="row"><button type="button" class="ai" id="ai-go">Send to Groq</button><button type="button" id="key-forget">Forget my key</button></div>
   </div>
 </dialog>
+<dialog id="writeup" aria-labelledby="writeup-title">
+  <form method="dialog"><h2 id="writeup-title">Write it up</h2><button aria-label="Close write-up">Close</button></form>
+  <div class="split">
+    <div>
+      <fieldset class="stack"><legend>Targets to include</legend><div id="w-targets"></div></fieldset>
+      <label for="w-client">Prepared for</label><input id="w-client" maxlength="120" autocomplete="off">
+      <label for="w-author">Prepared by</label><input id="w-author" maxlength="120" autocomplete="off">
+      <label for="w-summary">Summary</label><textarea id="w-summary" rows="8" maxlength="4000"></textarea>
+      <label for="w-steps">Suggested next checks, one per line</label><textarea id="w-steps" rows="6" maxlength="4000"></textarea>
+      <label class="check" id="w-notes-row"><input type="checkbox" id="w-notes"> <span>Add the notes from my case file</span></label>
+      <button type="button" class="ai" id="w-draft">Draft both with AI</button>
+      <div id="w-ai" hidden>
+        <h3>Exactly what Groq will receive</h3>
+        <p>Target names are swapped for stand-ins. Other names are still sent.</p>
+        <pre id="w-payload" tabindex="0"></pre>
+        <button type="button" class="ai" id="w-send">Send to Groq</button>
+      </div>
+      <p id="w-problem" role="alert"></p>
+    </div>
+    <div>
+      <div id="w-downloads" role="group" aria-label="Download as"></div>
+      <div id="w-preview" class="paper" tabindex="0" role="region" aria-label="Report preview"></div>
+    </div>
+  </div>
+</dialog>
+<div id="paper" class="paper"></div>
 <noscript><p class="wrap">This site runs entirely in your browser, so it needs JavaScript turned on.</p></noscript>
 </body>
 </html>

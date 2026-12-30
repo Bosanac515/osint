@@ -1,25 +1,13 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply, safeUrl } from './lib.js';
-import { SOURCES, dns } from './sources.js';
-import { LINKS } from './links.js';
-import { checkKey, key, review } from './ai.js';
-import { chart } from './chart.js';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=6b01673acd';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=6b01673acd';
+import { SOURCES } from './sources.js?v=6b01673acd';
+import { DEEP } from './deep.js?v=6b01673acd';
+import { observations } from './issues.js?v=6b01673acd';
+import { openWriteup } from './writeup.js?v=6b01673acd';
+import { LINKS } from './links.js?v=6b01673acd';
+import { checkKey, key, review } from './ai.js?v=6b01673acd';
+import { chart } from './chart.js?v=6b01673acd';
 
-const $ = id => document.getElementById(id);
-/** Builds an element. Text always goes in as text, never as HTML; the page's policy blocks innerHTML outright. */
-function h(tag, props = {}, ...children) {
-  const el = Object.assign(document.createElement(tag), props);
-  el.append(...children.flat().filter(Boolean));
-  return el;
-}
-const button = (text, onclick, className = 'link', label) => { const b = h('button', { type: 'button', className, onclick }, text); if (label) b.ariaLabel = label; return b; };
-const link = (text, url, className = '') => (safeUrl(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', className }, text) : h('span', {}, text));
-const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-async function copy(text, btn) {
-  const before = btn.textContent;
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch { btn.textContent = 'Copy blocked by browser'; }
-  setTimeout(() => { btn.textContent = before; }, 1600);
-}
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
   const label = btn.textContent;
@@ -53,7 +41,6 @@ addEventListener('keydown', e => {
 });
 
 function goHome() {
-  run?.stop.abort();
   run = null;
   q.value = ''; chosen = null; showType(null);
   $('results').hidden = true;
@@ -65,8 +52,9 @@ addEventListener('popstate', goHome);
 
 // --- One lookup ---------------------------------------------------------------------------
 
-const ORDER = ['Company', 'Related companies', 'SEC filings', 'Legal entities', 'Registration', 'Mail', 'Services in use', 'Known breaches', 'Addresses', 'Subdomains',
-  'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Possible vulnerabilities', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
+const ORDER = ['Company', 'Related companies', 'SEC filings', 'Legal entities', 'Registration', 'Mail', 'Services in use', 'Known breaches', 'Possible vulnerabilities', 'Exposed services', 'Addresses', 'Subdomains',
+  'Lookalike domains', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
+const runs = new Map(); // every lookup from this tab, kept in memory so you can go back and report on several at once
 let run = null;
 
 function lookUp(input, type, extra = {}) {
@@ -75,66 +63,117 @@ function lookUp(input, type, extra = {}) {
   $('problem').textContent = subject.error ?? '';
   if (subject.error) { q.focus(); return; }
   chosen = type ?? null;
-  showType(subject.type);
-  run?.stop.abort();
-  const me = run = { subject, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), expanded: new Set(), mixed: {}, qid: extra.qid, quiet: $('quiet').checked, n: 0 };
+  const id = `${subject.type} ${subject.value} ${subject.company ?? ''}`;
+  runs.get(id)?.stop.abort();
+  const me = { subject, input, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), waits: {}, expanded: new Set(), mixed: {}, dismissed: new Set(), qid: extra.qid, quiet: $('quiet').checked, n: 0 };
+  runs.set(id, me);
+  for (const s of me.quiet ? [] : SOURCES.filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
+  show(me);
+  if (extra.deep && !me.quiet) runDeep(me);
+}
 
+/** Puts a lookup on screen, new or from earlier in this tab. */
+function show(me) {
+  run = me;
+  q.value = me.input;
+  showType(me.subject.type);
   // The search never goes in the address bar or page title, so it stays out of browser history and server logs.
   if (!document.body.classList.contains('searched')) history.pushState({}, '');
   document.body.classList.add('searched');
-  chart(subject.value.toLowerCase());
+  chart(me.subject.value.toLowerCase());
   $('results').hidden = false;
-  $('subject').textContent = subject.company ? `${subject.value}, ${subject.company}` : subject.value;
-  $('findings').replaceChildren();
-  drawLinks(subject);
-
-  const sources = me.quiet ? [] : SOURCES.filter(s => s.types.includes(subject.type));
-  const waits = {};
-  for (const s of sources) waits[s.id] = Promise.resolve(waits[s.after]).then(() => ask(me, s));
-  if (['domain', 'company', 'email'].includes(subject.type)) $('findings').append(formatFinder());
+  $('subject').textContent = nameOf(me);
+  $('findings').replaceChildren(h('section', { id: 'stands' }));
+  drawLinks(me.subject);
+  if (['domain', 'company', 'email'].includes(me.subject.type)) $('findings').append(formatFinder());
+  redrawAll();
+  drawReview(me);
   drawProgress(me);
   scrollTo({ top: 0 });
   $('results').focus({ preventScroll: true });
 }
+const nameOf = me => (me.subject.company ? `${me.subject.value}, ${me.subject.company}` : me.subject.value);
 
-async function ask(me, source) {
-  if (me !== run) return;
-  me.status.set(source.id, { source, text: 'asking', className: 'asking' });
-  drawProgress(me);
-  try {
-    const found = await source.run({ ...me.subject, qid: me.qid, state: me.state, signal: me.stop.signal });
-    if (me !== run) return;
-    const groups = new Set(found.map(f => (add(me, f, source.name), f.group)));
-    me.status.set(source.id, { source, text: found.length ? `${found.length.toLocaleString('en-US')} found` : 'nothing', className: '' });
-    for (const g of groups) drawGroup(me, g);
-  } catch (e) {
-    if (me !== run) return;
-    me.status.set(source.id, { source, text: e instanceof TypeError ? 'Sent back something unexpected' : e.message, className: 'failed' });
-  }
+function runDeep(me) {
+  me.deep = true;
+  const basics = Promise.all(Object.values(me.waits));
+  for (const s of DEEP) me.waits[s.id] = (s.id === 'deep-settings' ? Promise.resolve() : basics.then(() => me.waits[s.after])).then(() => ask(me, s));
   drawProgress(me);
 }
 
-function add(me, f, sourceName) {
+async function ask(me, source) {
+  if (me.stop.signal.aborted) return;
+  const status = (text, className) => { me.status.set(source.id, { source, text, className }); if (me === run) drawProgress(me); };
+  status('asking', 'asking');
+  try {
+    const hosts = [...new Set([me.subject.value, ...inGroup(me, 'Subdomains').filter(f => !f.aside).map(f => f.value)])];
+    const found = await source.run({ ...me.subject, qid: me.qid, state: me.state, signal: me.stop.signal, hosts, tell: text => status(text, 'asking') });
+    if (me.stop.signal.aborted) return;
+    const groups = new Set(found.map(f => (add(me, f, source), f.group)));
+    if (me === run) for (const g of groups) drawGroup(me, g);
+    status(source.checksOnly ? `${plural(found.length, 'name')} checked` : found.length ? `${found.length.toLocaleString('en-US')} found` : 'nothing', '');
+  } catch (e) {
+    if (me.stop.signal.aborted) return;
+    status(e instanceof TypeError ? 'Sent back something unexpected' : e.message, 'failed');
+  }
+}
+
+function add(me, f, source) {
   const id = `${f.group}\n${f.value}`.toLowerCase();
   const known = me.findings.get(id);
-  if (!known) { me.findings.set(id, { ...f, id: `f${++me.n}`, sources: [sourceName] }); return; }
-  if (!known.sources.includes(sourceName)) known.sources.push(sourceName);
-  known.note ||= f.note; known.ip ??= f.ip; known.href ??= f.href;
+  if (!known) { me.findings.set(id, { issues: [], ...f, id: `f${++me.n}`, sources: [source.name] }); return; }
+  known.note ||= f.note; known.href ??= f.href; known.kind ??= f.kind;
+  if (source.checksOnly) { Object.assign(known, { live: f.live, dead: f.dead, ips: f.ips, cname: f.cname, issues: f.issues }); return; }
+  if (!known.sources.includes(source.name)) known.sources.push(source.name);
+  known.issues = [...new Set([...known.issues, ...(f.issues ?? [])])];
 }
 const inGroup = (me, group) => [...me.findings.values()].filter(f => f.group === group);
 
 function drawProgress(me) {
   const all = [...me.status.values()];
   const waiting = all.filter(s => s.className === 'asking').length, failed = all.filter(s => s.className === 'failed').length;
+  const total = Object.keys(me.waits).length;
   $('progress').textContent = me.quiet ? 'Links only. Nothing was sent anywhere.'
-    : !all.length ? 'No automatic lookups for people. Work down the steps yourself.'
-      : waiting ? `${all.length - waiting} of ${all.length} sources answered` : failed ? `Done, but ${plural(failed, 'source')} didn’t work` : 'Done';
+    : !total ? 'No automatic lookups for people. Work down the steps yourself.'
+      : all.length < total || waiting ? `${all.length - waiting} of ${total} sources answered` : failed ? `Done, but ${plural(failed, 'source')} didn’t work` : 'Done';
+  const settled = all.length === total && !waiting;
   $('ledger').hidden = !all.length;
   $('ledger').replaceChildren(...all.map(s => h('li', { className: s.className, title: s.source.host }, s.source.name, h('span', {}, s.text),
     s.className === 'failed' && button('Retry', () => ask(me, s.source), 'link', `Retry ${s.source.name}`))));
-  $('run-ai').hidden = !me.findings.size;
+
+  const site = me.subject.type === 'company' && inGroup(me, 'Company').find(f => f.kind === 'domain')?.value;
+  $('run-deep').hidden = me.quiet || !(site || (me.subject.type === 'domain' && !me.deep));
+  $('run-deep').textContent = site ? `Deep check ${site}` : 'Run deep check';
+  $('run-deep').onclick = () => (site ? lookUp(site, 'domain', { deep: true }) : runDeep(me));
+  $('run-ai').hidden = $('run-writeup').hidden = !me.findings.size;
+  const others = [...runs.values()].filter(r => r !== me && r.findings.size);
+  $('session').replaceChildren(...(others.length ? ['Earlier in this tab: ', ...others.map(r => button(nameOf(r), () => show(r)))] : []));
+
   document.querySelector('.empty')?.remove();
-  if (!waiting && !me.findings.size && all.length) $('findings').prepend(h('p', { className: 'empty' }, failed ? 'Nothing came back yet. Retry the sources above, or use the tools listed here.' : 'These sources have nothing on this. Check the spelling, or try it as a different type.'));
+  if (settled && !me.findings.size && total) $('findings').prepend(h('p', { className: 'empty' }, failed ? 'Nothing came back yet. Retry the sources above, or use the tools listed here.' : 'These sources have nothing on this. Check the spelling, or try it as a different type.'));
+  drawStands(me, settled);
+}
+
+/** The plain-language answer, first on the page: what matters, why, and what to do about it. */
+function drawStands(me, settled) {
+  const seen = observations(me.findings.values(), me.dismissed), box = $('stands');
+  if (!box) return;
+  box.hidden = !seen.length && !(settled && me.subject.type === 'domain' && me.findings.size);
+  if (box.hidden) return;
+  const focused = document.activeElement?.closest?.('#stands details')?.dataset.id;
+  box.replaceChildren(h('h3', {}, 'What stands out'),
+    h('p', {}, seen.length ? 'From public records only. Nothing here has been tested, so confirm it before you act.' : 'Nothing stands out in the basic lookup.', settled && me.subject.type === 'domain' && !me.deep && !me.quiet && ' Run a deep check to look at live hosts, open services and lookalike domains.'),
+    ...seen.map(o => {
+      const el = h('details', { open: me.expanded.has(o.id), ontoggle: e => me.expanded[e.target.open ? 'add' : 'delete'](o.id) },
+        h('summary', {}, h('span', { className: `p ${o.p.toLowerCase()}` }, o.p), h('b', {}, o.title), o.evidence.length > 1 && h('small', {}, `${o.evidence.length} places`)),
+        h('p', {}, o.why), h('ul', {}, o.evidence.slice(0, 8).map(f => h('li', {}, h('span', { className: 'host' }, f.value), ` ${[f.live, f.note].filter(Boolean).join('. ')}`)), o.evidence.length > 8 && h('li', {}, `And ${o.evidence.length - 8} more below`)),
+        o.check && h('p', {}, h('b', {}, 'To confirm: '), o.check), o.fix && h('p', {}, h('b', {}, 'Suggested fix: '), o.fix),
+        button('Leave out', () => { me.dismissed.add(o.id); drawStands(me, settled); }, 'link', `Leave out: ${o.title}`));
+      el.dataset.id = o.id;
+      return el;
+    }),
+    me.dismissed.size && button(`Bring back ${me.dismissed.size} left out`, () => { me.dismissed.clear(); drawStands(me, settled); }));
+  if (focused) [...box.querySelectorAll('details')].find(d => d.dataset.id === focused)?.querySelector('summary').focus();
 }
 
 // --- Findings -----------------------------------------------------------------------------
@@ -145,15 +184,15 @@ function drawGroup(me, group) {
   const all = inGroup(me, group);
   const kept = all.filter(f => !f.aside), aside = all.filter(f => f.aside);
   if (group === 'Subdomains') kept.sort((a, b) => a.value.localeCompare(b.value));
-  kept.sort((a, b) => !!b.ai - !!a.ai); // rows with an AI note stay above the "Show all" cut
+  kept.sort((a, b) => !!b.ai - !!a.ai || !!b.issues.length - !!a.issues.length); // rows that matter stay above the "Show all" cut
   const rows = me.expanded.has(group) ? kept : kept.slice(0, SHOWN);
   // One shared source is named once in the heading; mixed sources are named on each row.
   const from = new Set(all.map(f => f.sources.join(', ')));
   me.mixed[group] = from.size > 1;
   const copyBtn = button('Copy list', () => copy(kept.map(f => f.value).join('\n'), copyBtn), 'link', `Copy ${group.toLowerCase()}`);
   const section = h('section', { className: 'group' },
-    h('header', {}, h('h3', {}, group, ' ', h('span', {}, `${kept.length.toLocaleString('en-US')}${from.size === 1 ? ` from ${[...from][0]}` : ''}`)), group === 'Subdomains' && resolveButton(me, kept), copyBtn),
-    group === 'Subdomains' && me.resolved && h('p', {}, me.resolved),
+    h('header', {}, h('h3', {}, group, ' ', h('span', {}, `${kept.length.toLocaleString('en-US')}${from.size === 1 ? ` from ${[...from][0]}` : ''}`)), group === 'Subdomains' && deadButton(me, kept), copyBtn),
+    group === 'Subdomains' && liveCount(me, all) && h('p', {}, liveCount(me, all)),
     h('ul', {}, rows.map(f => row(me, f))),
     kept.length > rows.length && button(`Show all ${kept.length.toLocaleString('en-US')}`, () => { me.expanded.add(group); drawGroup(me, group); }, 'more'),
     aside.length && h('details', { open: me.expanded.has('aside ' + group), ontoggle: e => me.expanded[e.target.open ? 'add' : 'delete']('aside ' + group) }, h('summary', {}, `Set aside (${aside.length})`), h('ul', {}, aside.map(f => row(me, f)))));
@@ -177,42 +216,19 @@ function row(me, f) {
       f.qid && act('use', 'Use this one', () => lookUp(me.subject.value, 'company', { qid: f.qid })),
       f.kind && f.value !== me.subject.value && act('look', 'Look up', () => lookUp(f.value, f.kind)),
       act('pin', pinned ? 'Unpin' : 'Pin', () => { togglePin(me, f); redraw('pin'); }),
-      act('aside', f.aside ? 'Bring back' : 'Set aside', () => { f.aside = !f.aside; f.ai = null; drawGroup(me, f.group); })),
+      act('aside', f.aside ? 'Bring back' : 'Set aside', () => { f.aside = !f.aside; f.ai = null; drawGroup(me, f.group); drawProgress(me); })),
     f.ai && h('div', { className: 'pencil' }, `AI: ${f.ai.verdict === 'worth_a_look' ? 'worth a look' : 'probably not theirs'}. ${f.ai.reason} `,
       button('Dismiss note', () => { f.ai = null; redraw('pin'); }, 'link', `Dismiss AI note on ${f.value}`)));
   return el;
 }
 
-function resolveButton(me, hosts) {
-  if (me.resolving) return h('span', { className: 'note' }, me.resolving);
+function deadButton(me, hosts) {
   const dead = hosts.filter(f => f.dead);
-  if (dead.length) return button(`Set aside ${dead.length} that don’t hold up`, () => { for (const f of dead) f.aside = true; drawGroup(me, 'Subdomains'); });
-  return !me.resolved && button('Check which are live', () => resolveAll(me, hosts));
+  return dead.length > 0 && button(`Set aside ${dead.length} that don’t hold up`, () => { for (const f of dead) f.aside = true; drawGroup(me, 'Subdomains'); drawProgress(me); });
 }
-
-/** Compares every host with a made-up one, so wildcard DNS doesn't pass as real findings. */
-async function resolveAll(me, hosts) {
-  const list = hosts.slice(0, 300);
-  let done = 0, live = 0, wild = '';
-  const addresses = async host => (await dns(host, 'A', me.stop.signal)).filter(r => r.type === 'A').map(r => r.data).sort().join(', ');
-  const show = () => { if (me === run) { me.resolving = done < list.length ? `Checked ${done} of ${list.length}` : ''; drawGroup(me, 'Subdomains'); } };
-  show();
-  try { wild = await addresses(`no-such-host-${crypto.randomUUID().slice(0, 8)}.${me.subject.value}`); } catch { /* treated as no wildcard */ }
-  const queue = [...list];
-  await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let f; me === run && (f = queue.shift());) {
-      try {
-        const ip = await addresses(f.value);
-        f.dead = !ip || (wild !== '' && ip === wild && f.value !== me.subject.value);
-        f.live = !ip ? 'Doesn’t resolve' : f.dead ? 'Same answer as a made-up name, so it may not exist' : `Live at ${ip}`;
-        if (!f.dead) live++;
-      } catch { f.live = 'Couldn’t check'; }
-      if (++done % 25 === 0) show();
-    }
-  }));
-  if (me !== run) return;
-  me.resolved = `${live} of ${plural(list.length, 'name')} are live.${wild ? ' This domain answers for any name, so matches were compared with a made-up one.' : ''}${hosts.length > list.length ? ' Only the first 300 were checked.' : ''}`;
-  show();
+function liveCount(me, hosts) {
+  const checked = hosts.filter(f => f.live);
+  return checked.length && `${checked.filter(f => f.ips?.length && !f.dead).length} of ${plural(checked.length, 'name')} are live.${me.state.wildcard ? ' This domain answers for any name, so each one was compared with a made-up name.' : ''}${me.state.unchecked > 0 ? ` ${me.state.unchecked} more weren’t checked.` : ''}`;
 }
 
 function formatFinder() {
@@ -297,16 +313,15 @@ const redrawAll = () => { if (run) for (const g of new Set([...run.findings.valu
 $('open-case').onclick = () => { drawCase(); $('case').showModal(); };
 $('case-name').oninput = e => { file.title = e.target.value; saveCase(); };
 $('case-notes').oninput = e => { file.notes = e.target.value; saveCase(); };
-$('case-export').onclick = () => {
-  const url = URL.createObjectURL(new Blob([caseMarkdown(file)], { type: 'text/markdown' }));
-  h('a', { href: url, download: `${(file.title || 'case').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'case'}.md` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+$('case-export').onclick = () => download(`${fileName(file.title) || 'case'}.md`, [caseMarkdown(file)], 'text/markdown');
 confirmFirst($('case-clear'), 'Press again to erase', () => { Object.assign(file, { title: '', notes: '', pins: [] }); try { localStorage.removeItem('case'); } catch { /* nothing stored */ } saveCase(); drawCase(); redrawAll(); });
 
 // --- AI review ------------------------------------------------------------------------------
 
 let outgoing = null;
+/** Every name that would give the target away. */
+const namesOf = me => [me.subject.value, me.subject.domain, me.subject.company, ...(me.subject.type === 'domain' ? [me.subject.value.split('.')[0]] : []), ...inGroup(me, 'Company').slice(0, 2).map(f => f.value)];
+
 function drawAi() {
   const on = !!key.get();
   $('ai-state').textContent = on ? 'on' : 'off';
@@ -319,10 +334,10 @@ function drawAi() {
   $('ai-go').disabled = !ready;
   if (!ready) { outgoing = null; $('ai-scope').textContent = 'AI review is on. Look something up, then come back here to review what was found.'; $('ai-preview').textContent = 'Nothing yet'; return; }
   const all = [...run.findings.values()].filter(f => !f.aside);
-  // Subdomains can run to thousands, so everything else goes first.
-  all.sort((a, b) => (a.group === 'Subdomains') - (b.group === 'Subdomains'));
-  const s = run.subject, label = (s.domain ?? s.value).split('.')[0];
-  const redact = makeRedactor($('ai-hide').checked ? [s.value, s.domain, s.company, ...(s.type === 'domain' ? [label] : []), ...inGroup(run, 'Company').slice(0, 2).map(f => f.value)] : []);
+  // Subdomains can run to thousands, so what already stands out goes first and plain names go last.
+  all.sort((a, b) => !!b.issues.length - !!a.issues.length || (a.group === 'Subdomains') - (b.group === 'Subdomains'));
+  const s = run.subject;
+  const redact = makeRedactor($('ai-hide').checked ? namesOf(run) : []);
   const links = linksFor(s);
   outgoing = { me: run, redact, links, findings: new Set(all.slice(0, AI_LIMIT).map(f => f.id)), text: aiRequest(s, all, links, redact) };
   $('ai-scope').textContent = all.length > AI_LIMIT ? `The first ${AI_LIMIT} of ${plural(all.length, 'finding')} fit in one free request.` : `${plural(all.length, 'finding')} will be reviewed.`;
@@ -331,6 +346,20 @@ function drawAi() {
 const openAi = () => { drawAi(); $('ai').showModal(); };
 $('open-ai').onclick = $('run-ai').onclick = openAi;
 $('ai-hide').onchange = drawAi;
+function drawReview(me) {
+  $('next')?.remove();
+  if (!me.review) return;
+  const { flags, next, links } = me.review;
+  $('stands').after(h('section', { id: 'next' }, h('h3', {}, 'AI review'),
+    h('p', {}, flags.length ? `Left ${plural(flags.length, 'note')} on the findings below. Nothing was removed. AI can be wrong, so check before you act on one.` : 'No findings stood out.'),
+    h('ul', {}, next.map(n => { const l = links.find(x => x.id === n.tool); return h('li', {}, link(`Open ${l.name}`, l.href), l.touches && ' (may contact the target)', `: ${n.why}`); }))));
+}
+
+const snapshot = me => ({ me, subject: me.subject, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, text: s.text })) });
+$('run-writeup').onclick = () => {
+  const list = [...runs.values()].filter(r => r.findings.size).map(snapshot);
+  openWriteup({ runs: list, current: list.find(r => r.me === run), file, namesOf: r => namesOf(r.me), needKey: openAi });
+};
 $('key-forget').onclick = () => { key.clear(); drawAi(); };
 $('key-form').onsubmit = async e => {
   e.preventDefault();
@@ -347,13 +376,11 @@ $('ai-go').onclick = async () => {
   $('ai-problem').textContent = '';
   try {
     const reply = readAiReply(await review(key.get(), text), findings, new Set(links.map(l => l.id)), redact);
-    if (me !== run) return;
     for (const f of me.findings.values()) f.ai = reply.flags.find(x => x.id === f.id) ?? null;
+    me.review = { ...reply, links };
+    if (me !== run) return;
     redrawAll();
-    $('next')?.remove();
-    $('findings').prepend(h('section', { id: 'next' }, h('h3', {}, 'AI review'),
-      h('p', {}, reply.flags.length ? `Left ${plural(reply.flags.length, 'note')} on the findings below. Nothing was removed. AI can be wrong, so check before you act on one.` : 'No findings stood out.'),
-      reply.next.length && h('ul', {}, reply.next.map(n => { const l = links.find(x => x.id === n.tool); return h('li', {}, link(`Open ${l.name}`, l.href), l.touches && ' (may contact the target)', `: ${n.why}`); }))));
+    drawReview(me);
     $('ai').close();
     $('next').scrollIntoView({ block: 'center' });
   } catch (err) { $('ai-problem').textContent = err instanceof SyntaxError ? 'Groq sent back an unreadable answer. Try again.' : err.message; }
