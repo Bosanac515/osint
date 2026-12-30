@@ -91,16 +91,17 @@ const inScope = (host, root) => HOST.test(host) && (host === root || host.endsWi
 const day = iso => (iso || '').slice(0, 10);
 
 export function parseCrt(rows, root, now = Date.now()) {
-  const hosts = new Map();
+  const hosts = new Map(), wildcards = new Set();
   for (const row of rows) {
     for (const raw of String(row.name_value).toLowerCase().split('\n')) {
       const host = raw.trim().replace(/^\*\./, '');
+      if (raw.trim() !== host && Date.parse(row.not_after + 'Z') >= now) wildcards.add(host);
       if (inScope(host, root) && !(hosts.get(host) > row.not_after)) hosts.set(host, row.not_after);
     }
   }
   return [...hosts].map(([value, until]) => ({
     group: 'Subdomains', value, kind: 'domain',
-    note: Date.parse(until + 'Z') < now ? `Last certificate expired ${day(until)}` : '',
+    note: Date.parse(until + 'Z') < now && !wildcards.has(value.replace(/^[^.]+\./, '')) ? `Last certificate seen expired ${day(until)}` : '',
   }));
 }
 
@@ -295,7 +296,7 @@ export function aiRequest(subject, findings, tools, redact) {
   return JSON.stringify({ target_type: subject.type, findings: rows, tools: tools.map(t => ({ id: t.id, name: t.name, use: t.about })) }, null, 1);
 }
 
-const tidy = (s, max) => s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max).trim();
+const tidy = (s, max) => s.replace(/[\u2010\u2011]/g, '-').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max).trim();
 
 /** A draft summary and next steps, as plain text with the real names put back. */
 export function readAiDraft(text, redact) {

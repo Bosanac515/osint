@@ -1,12 +1,12 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=6b01673acd';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=6b01673acd';
-import { SOURCES } from './sources.js?v=6b01673acd';
-import { DEEP } from './deep.js?v=6b01673acd';
-import { observations } from './issues.js?v=6b01673acd';
-import { openWriteup } from './writeup.js?v=6b01673acd';
-import { LINKS } from './links.js?v=6b01673acd';
-import { checkKey, key, review } from './ai.js?v=6b01673acd';
-import { chart } from './chart.js?v=6b01673acd';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=32412a9f36';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=32412a9f36';
+import { SOURCES } from './sources.js?v=32412a9f36';
+import { DEEP } from './deep.js?v=32412a9f36';
+import { observations } from './issues.js?v=32412a9f36';
+import { openWriteup } from './writeup.js?v=32412a9f36';
+import { LINKS } from './links.js?v=32412a9f36';
+import { checkKey, key, review } from './ai.js?v=32412a9f36';
+import { chart } from './chart.js?v=32412a9f36';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -123,7 +123,8 @@ function add(me, f, source) {
   const known = me.findings.get(id);
   if (!known) { me.findings.set(id, { issues: [], ...f, id: `f${++me.n}`, sources: [source.name] }); return; }
   known.note ||= f.note; known.href ??= f.href; known.kind ??= f.kind;
-  if (source.checksOnly) { Object.assign(known, { live: f.live, dead: f.dead, ips: f.ips, cname: f.cname, issues: f.issues }); return; }
+  // Certificate logs can lag, so a host that answers DNS doesn't keep an "expired" note.
+  if (source.checksOnly) { if (f.ips?.length && !f.dead) known.note = ''; Object.assign(known, { live: f.live, dead: f.dead, ips: f.ips, cname: f.cname, issues: f.issues }); return; }
   if (!known.sources.includes(source.name)) known.sources.push(source.name);
   known.issues = [...new Set([...known.issues, ...(f.issues ?? [])])];
 }
@@ -161,7 +162,7 @@ function drawStands(me, settled) {
   box.hidden = !seen.length && !(settled && me.subject.type === 'domain' && me.findings.size);
   if (box.hidden) return;
   const focused = document.activeElement?.closest?.('#stands details')?.dataset.id;
-  box.replaceChildren(h('h3', {}, 'What stands out'),
+  box.replaceChildren(...[h('h3', {}, 'What stands out'),
     h('p', {}, seen.length ? 'From public records only. Nothing here has been tested, so confirm it before you act.' : 'Nothing stands out in the basic lookup.', settled && me.subject.type === 'domain' && !me.deep && !me.quiet && ' Run a deep check to look at live hosts, open services and lookalike domains.'),
     ...seen.map(o => {
       const el = h('details', { open: me.expanded.has(o.id), ontoggle: e => me.expanded[e.target.open ? 'add' : 'delete'](o.id) },
@@ -172,7 +173,7 @@ function drawStands(me, settled) {
       el.dataset.id = o.id;
       return el;
     }),
-    me.dismissed.size && button(`Bring back ${me.dismissed.size} left out`, () => { me.dismissed.clear(); drawStands(me, settled); }));
+    me.dismissed.size && button(`Bring back ${me.dismissed.size} left out`, () => { me.dismissed.clear(); drawStands(me, settled); })].filter(Boolean));
   if (focused) [...box.querySelectorAll('details')].find(d => d.dataset.id === focused)?.querySelector('summary').focus();
 }
 

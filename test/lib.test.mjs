@@ -38,7 +38,8 @@ test('certificate logs: strips wildcards, drops other domains, notes expiry', ()
   const rows = [{ name_value: '*.acme.com\nVPN.acme.com', not_after: '2020-01-01T00:00:00' }, { name_value: 'vpn.acme.com', not_after: '2099-01-01T00:00:00' }, { name_value: 'acme.com.evil.net\nnotacme.com\n<img src=x>.acme.com\njane@acme.com', not_after: '2099-01-01T00:00:00' }];
   const out = L.parseCrt(rows, 'acme.com');
   assert.deepEqual(out.map(f => f.value), ['acme.com', 'vpn.acme.com']);
-  assert.equal(out[0].note, 'Last certificate expired 2020-01-01');
+  assert.equal(out[0].note, 'Last certificate seen expired 2020-01-01');
+  assert.equal(L.parseCrt([{ name_value: '*.acme.com', not_after: '2099-01-01T00:00:00' }, { name_value: 'old.acme.com', not_after: '2020-01-01T00:00:00' }], 'acme.com')[1].note, '');
   assert.equal(out[1].note, '');
 });
 
@@ -173,6 +174,8 @@ test('AI drafts: hidden names, plain text, and invented facts get flagged', () =
   assert.deepEqual(d, { summary: 'See staging.acme.com .', steps: ['Check 203.0.113.7', '7'] });
   assert.deepEqual(L.ungrounded('staging.acme.com on 203.0.113.7 has CVE-2024-1 and 12 hosts at evil.test', r.show(sent)), ['cve-2024-1', '12', 'evil.test']);
   assert.deepEqual(L.ungrounded('42 servers, 1,234 accounts, see acme.com', 'CVE-2021-44228 1234 vpn.acme.com'), ['42']);
+  const fancy = L.readAiDraft(JSON.stringify({ summary: 'Matches CVE\u20112021\u201144228', next_steps: [] }), r).summary;
+  assert.deepEqual(L.ungrounded(fancy, 'CVE-2021-44228'), []);
   assert.throws(() => L.readAiDraft('nope', r), SyntaxError);
 });
 
