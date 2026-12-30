@@ -13,7 +13,7 @@ import { changes, readOldReport } from '../js/compare.js';
 import { exposure, RELAYED } from '../js/sources.js';
 import relay from '../worker/relay.js';
 import { files, stamped } from '../scripts/stamp.mjs';
-import { repoOf, sold, staleNote } from '../scripts/check-links.mjs';
+import { lostSearch, movedAway, repoOf, sold, staleNote } from '../scripts/check-links.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -348,11 +348,17 @@ test('link check: sold domains and abandoned tools', () => {
   assert.ok(sold('https://tool.test/', 'https://tool.test/', '<title>tool.test is a domain for sale</title>'));
   assert.ok(!sold('https://tool.test/', 'https://tool.test/', '<title>Find domains for sale near you</title><p>buy this domain</p>'));
   assert.ok(!sold('https://sedo.com/search', 'https://sedo.com/search', ''));
+  assert.ok(sold('https://tool.test/', 'https://tool.test/', '<script>window.location.href="/lander"</script>'));
+  assert.ok(!sold('https://tool.test/', 'https://tool.test/', '<a href="https://sedoparking.com/">how parking scams work</a>'));
+  assert.ok(movedAway('https://old.test/a', 'https://new.example/') && !movedAway('https://tool.test/', 'https://www.tool.test/x') && !movedAway('https://tool.test/', undefined));
+  assert.ok(lostSearch('https://t.test/s?q=Ada%20Lovelace', 'https://t.test/', 'Ada Lovelace'));
+  assert.ok(!lostSearch('https://t.test/s?q=Ada%20Lovelace', 'https://t.test/login?next=%2Fs%3Fq%3DAda%2520Lovelace'.replace('%2520', '%20'), 'Ada Lovelace'));
+  assert.ok(!lostSearch('https://t.test/s?q=a', 'https://t.test/search?q=Ada+Lovelace&x=100%', 'Ada Lovelace'));
   assert.equal(repoOf('https://github.com/a/b.c/'), 'a/b.c');
   assert.equal(repoOf('https://github.com/a/b/wiki'), undefined);
   const now = Date.parse('2026-12-30');
   assert.equal(staleNote({ archived: true, pushed_at: '2026-12-01' }, now), 'Archived by its author');
-  assert.equal(staleNote({ pushed_at: '2019-05-01T00:00:00Z' }, now), 'No update since 2019');
+  assert.equal(staleNote({ pushed_at: '2019-05-01T00:00:00Z' }, now), 'Code unchanged since 2019');
   assert.equal(staleNote({ pushed_at: '2025-05-01T00:00:00Z' }, now), undefined);
 });
 

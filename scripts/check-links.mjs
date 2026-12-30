@@ -6,14 +6,21 @@ import { pathToFileURL } from 'node:url';
 import { LINKS } from '../js/links.js';
 import { fill } from '../js/lib.js';
 
-const SELLERS = /(^|\.)(sedo|sedoparking|hugedomains|afternic|dan|bodis|parkingcrew|undeveloped)\.com$/;
+const SELLERS = /(^|\.)(sedo|sedoparking|hugedomains|afternic|dan|bodis|parkingcrew|undeveloped|atom|squadhelp|brandbucket|forsale\.godaddy)\.com$/;
+// What parking pages load, or how they bounce visitors to the ad page.
+const PARKED = /src=["'][^"']*(sedoparking\.com|parkingcrew\.net|wsimg\.com\/parking|parklogic)|window\.location(\.href)?\s*=\s*["']\/lander/i;
 const FOR_SALE = /<title[^>]*>[^<]*(domain( name)? (is )?for sale|buy this domain|(this )?domain is parked|parked domain)/i;
 
 /** True when a tool's address now lands on a domain seller or a "for sale" page. */
-export const sold = (url, final, html) => !SELLERS.test(new URL(url).hostname) && (SELLERS.test(new URL(final || url).hostname) || FOR_SALE.test(html));
+export const sold = (url, final, html) => !SELLERS.test(new URL(url).hostname) && (SELLERS.test(new URL(final || url).hostname) || FOR_SALE.test(html) || PARKED.test(html));
+const siteOf = url => new URL(url).hostname.split('.').slice(-2).join('.');
+/** Automation can't tell a rename from a takeover, so these are listed for a person to look at. */
+export const movedAway = (url, final) => !!final && siteOf(url) !== siteOf(final);
+/** A shortcut that redirects somewhere without the search term has probably stopped working. */
+export const lostSearch = (url, final, term) => !!final && final !== url && !decodeURIComponent(final.replace(/%(?![0-9a-f]{2})/gi, '%25').replaceAll('+', ' ')).toLowerCase().includes(term.toLowerCase());
 export const repoOf = url => url.match(/^https:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+?)\/?$/)?.[1];
 export const staleNote = (repo, now = Date.now()) => (repo.archived ? 'Archived by its author'
-  : now - Date.parse(repo.pushed_at) > 3 * 365 * 864e5 ? `No update since ${repo.pushed_at.slice(0, 4)}` : undefined);
+  : now - Date.parse(repo.pushed_at) > 3 * 365 * 864e5 ? `Code unchanged since ${repo.pushed_at.slice(0, 4)}` : undefined);
 
 async function start(res) {
   if (!res.ok || !res.headers.get('content-type')?.includes('html')) { await res.body?.cancel(); return ''; }
@@ -23,17 +30,17 @@ async function start(res) {
   return html;
 }
 
-async function missing(url) {
+async function visit(url) {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; BosaTek-OSINT-link-check; +https://osint.bosatek.com)' } });
     const html = await start(res);
-    return res.status === 404 || res.status === 410 || sold(url, res.url, html);
-  } catch (e) { return e.cause?.code === 'ENOTFOUND'; }
+    return { gone: res.status === 404 || res.status === 410 || sold(url, res.url, html), ok: res.ok, final: res.url };
+  } catch (e) { return { gone: e.cause?.code === 'ENOTFOUND' }; }
 }
 async function check(urls) {
-  const gone = [], queue = [...urls];
-  await Promise.all(Array.from({ length: 20 }, async () => { for (let url; (url = queue.shift());) if (await missing(url)) gone.push(url); }));
-  return gone.sort();
+  const seen = new Map(), queue = [...urls];
+  await Promise.all(Array.from({ length: 20 }, async () => { for (let url; (url = queue.shift());) seen.set(url, await visit(url)); }));
+  return seen;
 }
 
 async function main() {
@@ -43,7 +50,9 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   const strike = checked === today ? 0 : 1; // running it twice in a day isn't a second week
 
-  const gone = await check(tools.map(t => t.url));
+  const seen = await check(tools.map(t => t.url));
+  const gone = [...seen].filter(([, v]) => v.gone).map(([url]) => url).sort();
+  for (const [url, v] of seen) if (!v.gone && v.ok && movedAway(url, v.final)) console.log(`Moved: ${url} -> ${v.final}`);
   if (gone.length > tools.length * 0.3) throw new Error(`${gone.length} of ${tools.length} looked missing. That points to a network problem, so nothing was saved.`);
   const dead = Object.fromEntries(gone.map(url => [url, Math.max(1, (before[url] ?? 0) + strike)]));
   // Only api.github.com gets the token. If it won't answer, last week's label is kept.
@@ -62,8 +71,14 @@ async function main() {
 
   // Prefilled links are only reported, for a person to fix in js/links.js.
   const sample = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace' };
-  const prefilled = new Map(LINKS.map(l => [fill(l.url, { q: sample[l.types[0]], c: 'Cloudflare' }), l.name]));
-  for (const url of await check(prefilled.keys())) console.log(`::warning::Prefilled link may be broken: ${prefilled.get(url)} ${url}`);
+  const better = { Mastodon: 'Gargron' }; // the usual sample has no account there
+  const prefilled = new Map(LINKS.map(l => { const term = better[l.name] ?? sample[l.types[0]]; return [fill(l.url, { q: term, c: 'Cloudflare' }), { name: l.name, term }]; }));
+  for (const [url, v] of await check(prefilled.keys())) {
+    const { name, term } = prefilled.get(url);
+    // OpenPGP answers 404 when there's simply no key for the address.
+    if (v.gone && name !== 'OpenPGP keys') console.log(`::warning::Prefilled link may be broken: ${name} ${url}`);
+    else if (lostSearch(url, v.final, term)) console.log(`::warning::Prefilled link may drop the search: ${name} ${url} -> ${v.final}`);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
