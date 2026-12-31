@@ -1,9 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=c081b45dc9';
-import { describePort } from './issues.js?v=c081b45dc9';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=c081b45dc9';
-import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=c081b45dc9';
-import { namesakes, parseOrcid } from './people.js?v=c081b45dc9';
+import { tabKey } from './dom.js?v=b8e611afa9';
+import { describePort } from './issues.js?v=b8e611afa9';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=b8e611afa9';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=b8e611afa9';
+import { namesakes, parseOrcid } from './people.js?v=b8e611afa9';
 
 const MAX_BYTES = 15e6;
 
@@ -193,7 +193,7 @@ export const SOURCES = [
   } },
   { id: 'ghpeople', name: 'GitHub', host: 'api.github.com', types: ['person'], run: async ({ value, signal }) =>
     ((await get(`https://api.github.com/search/users?q=${encodeURIComponent(value)}+in:name+type:user&per_page=6`, { signal })).items ?? [])
-      .map(u => ({ group: 'People with this name', value: u.login, note: 'GitHub account showing this name', href: `https://github.com/${encodeURIComponent(u.login)}` })) },
+      .map(u => ({ group: 'People with this name', value: u.login, note: 'GitHub account that matched a search for this name, may be someone else', href: `https://github.com/${encodeURIComponent(u.login)}` })) },
 
   { id: 'wikidata', name: 'Wikidata', host: 'www.wikidata.org', types: ['company'], run: wikidata },
   { id: 'sec', name: 'SEC EDGAR', host: 'data.sec.gov', types: ['company'], after: 'wikidata', run: async ({ state, signal }) => {
