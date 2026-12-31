@@ -23,17 +23,18 @@ export function addDay(csv, numbers) {
 }
 
 async function main() {
-  const numbers = new Map(), days = [];
+  const numbers = new Map(), days = [], answers = {};
   let rows = 0;
   for (let ago = 30; ago >= 0; ago--) {
     const day = new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
-    const res = await fetch(`https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_${day}.csv`, { signal: AbortSignal.timeout(60000) });
+    const res = await fetch(`https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_${day}.csv`, { signal: AbortSignal.timeout(60000), headers: { 'user-agent': 'BosaTek-OSINT (+https://osint.bosatek.com)', accept: 'text/csv' } });
+    answers[res.status] = (answers[res.status] ?? 0) + 1;
     if (res.status === 404) continue; // weekends and holidays
     if (!res.ok) throw new Error(`FTC answered ${res.status} for ${day}`);
     rows += addDay(await res.text(), numbers);
     days.push(day);
   }
-  if (days.length < 10 || rows < 30000) throw new Error(`Only ${days.length} days and ${rows} reports, so nothing was saved.`);
+  if (days.length < 10 || rows < 30000) throw new Error(`Only ${days.length} days and ${rows} reports (FTC answers by status: ${JSON.stringify(answers)}), so nothing was saved.`);
   const areas = new Map();
   for (const phone of [...numbers.keys()].sort()) (areas.get(phone.slice(0, 3)) ?? areas.set(phone.slice(0, 3), []).get(phone.slice(0, 3))).push(`"${phone.slice(3)}":${JSON.stringify(numbers.get(phone))}`);
   const dir = new URL('../data/dnc/', import.meta.url);
