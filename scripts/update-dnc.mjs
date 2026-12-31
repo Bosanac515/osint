@@ -41,6 +41,7 @@ async function main() {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir);
   // one number per line, so weekly commits stay small
+  // shortcut: the files live in git, so history grows each week; publish them as a Pages build artifact if the repo gets heavy
   for (const [area, lines] of areas) writeFileSync(new URL(`${area}.json`, dir), `{\n${lines.join(',\n')}\n}\n`);
   writeFileSync(new URL('index.json', dir), JSON.stringify({ from: days[0], to: days.at(-1) }) + '\n');
   console.log(numbers.size, 'numbers from', rows, 'reports');
