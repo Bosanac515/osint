@@ -1,11 +1,12 @@
 // Pure logic: no DOM, no network. Everything here runs under `npm test`.
 
+import { phoneOf } from './phone.js?v=c081b45dc9';
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const CORPORATE = /\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|llp|lp|ag|sa|bv|group|holdings|bank|university|college|foundation|partners|systems|technologies)\b\.?/i;
 // shortcut: covers common two-part suffixes only, swap in the Public Suffix List if a country is missing
 const TWO_PART = /\.(?:(?:co|org|ac|gov|net|ltd|plc|nhs|sch)\.uk|(?:com|net|org|edu|gov)\.(?:au|br|cn|hk|mx|my|ph|sg|tr|tw|ua|ar|co|pe|vn|ng|pk|sa|eg)|(?:co|or|ne|ac|go)\.(?:jp|kr|th|id)|(?:co|org|net|govt|ac)\.(?:nz|za|il)|(?:co|net|org|gov|ac)\.in|com\.ba)$/;
 
-export const TYPES = ['company', 'domain', 'email', 'username', 'ip', 'person'];
+export const TYPES = ['company', 'domain', 'email', 'username', 'ip', 'person', 'phone'];
 
 export function hostOf(text) {
   try {
@@ -35,6 +36,7 @@ export function detect(input) {
   const s = input.trim();
   if (!s) return null;
   if (ipOf(s)) return 'ip';
+  if (phoneOf(s)) return 'phone';
   if (/^[^\s@]+@[^\s@]+$/.test(s) && hostOf(s.split('@')[1])) return 'email';
   if (/^@[\w.-]+$/.test(s)) return 'username';
   if (!/\s/.test(s) && s.includes('.') && hostOf(s)) return 'domain';
@@ -53,6 +55,10 @@ export function parse(input, type = detect(input)) {
     if (!ip) return { error: 'That isn’t a complete IP address. Try something like 8.8.8.8.' };
     if (isPrivateIp(ip)) return { error: 'That’s a private or reserved address, so public sources have nothing on it.' };
     return { type, value: ip };
+  }
+  if (type === 'phone') {
+    const phone = phoneOf(s);
+    return phone ? { type, ...phone } : { error: 'That isn’t a complete phone number. Use 10 digits, or + and the country code.' };
   }
   if (type === 'domain') {
     const host = hostOf(s.includes('@') && !s.includes('/') ? s.split('@').pop() : s);

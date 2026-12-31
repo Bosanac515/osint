@@ -1,5 +1,5 @@
 // Hand-picked tools that accept a prefilled query.
-// Slots: {q} what was typed, {c} the person's company. A link is hidden when its slot is empty.
+// Slots: {q} what was typed, {c} the person's company, {n} a US or Canada phone number. A link is hidden when its slot is empty.
 // touches: true means the tool itself may contact the target, so the visit can show up in their logs.
 const g = (q, extra = '') => `https://www.google.com/search?q=${q}${extra}`;
 const T = (types, step, name, about, url, flags = '') => ({
@@ -95,4 +95,10 @@ export const LINKS = [
   T('person', '3. Published work', 'Patents by inventor', 'Patents that name them', 'https://patents.google.com/?inventor={q}'),
   T('person', '3. Published work', 'News mentions', 'Recent coverage', 'https://news.google.com/search?q=%22{q}%22'),
   T('person', '3. Published work', 'Conference talks', 'Recorded talks', 'https://www.youtube.com/results?search_query=%22{q}%22+talk'),
+  // Phone. No reverse-lookup sites here: they sell names and home addresses.
+  T('phone', '1. See what others say', 'Exact number', 'Pages that print this number', g('%22{q}%22')),
+  T('phone', '1. See what others say', '800notes', 'Caller comments by number', 'https://800notes.com/Phone.aspx/1-{n}'),
+  T('phone', '1. See what others say', 'Scam mentions', 'The number next to the word scam', g('%22{q}%22+scam')),
+  T('phone', '2. Report it', 'ReportFraud (FTC)', 'Report a scam call or text', 'https://reportfraud.ftc.gov/'),
+  T('phone', '2. Report it', 'FCC complaint', 'Report unwanted or faked calls', 'https://consumercomplaints.fcc.gov/'),
 ];

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'self' https://www.wikidata.org https://data.sec.gov https://api.gleif.org https://api.github.com https://cloudflare-dns.com https://login.microsoftonline.com https://crt.sh https://api.certspotter.com https://api.hackertarget.com https://anubisdb.com https://haveibeenpwned.com https://stat.ripe.net https://internetdb.shodan.io https://gitlab.com https://registry.npmjs.org https://dev.to https://hacker-news.firebaseio.com https://public.api.bsky.app https://keybase.io https://rdap.verisign.com https://rdap.publicinterestregistry.org https://rdap.identitydigital.services https://pubapi.registry.google https://rdap.nic.gov https://rdap.nic.bank https://rdap.nic.biz https://rdap.ca.fury.ca https://rdap.registry.cloud https://rdap.nic.fr https://rdap.nixiregistry.in https://rdap.sidn.nl https://rdap.radix.host https://rdap.nominet.uk https://rdap.centralnic.com https://rdap.cctld.au https://api.first.org https://api.groq.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'self' https://www.wikidata.org https://data.sec.gov https://api.gleif.org https://api.github.com https://cloudflare-dns.com https://opendata.fcc.gov https://pub.orcid.org https://login.microsoftonline.com https://crt.sh https://api.certspotter.com https://api.hackertarget.com https://anubisdb.com https://haveibeenpwned.com https://stat.ripe.net https://internetdb.shodan.io https://gitlab.com https://registry.npmjs.org https://dev.to https://hacker-news.firebaseio.com https://public.api.bsky.app https://keybase.io https://rdap.verisign.com https://rdap.publicinterestregistry.org https://rdap.identitydigital.services https://pubapi.registry.google https://rdap.nic.gov https://rdap.nic.bank https://rdap.nic.biz https://rdap.ca.fury.ca https://rdap.registry.cloud https://rdap.nic.fr https://rdap.nixiregistry.in https://rdap.sidn.nl https://rdap.radix.host https://rdap.nominet.uk https://rdap.centralnic.com https://rdap.cctld.au https://api.first.org https://api.groq.com">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=d5d07fe80f">
-<script type="module" src="js/app.js?v=d5d07fe80f"></script>
+<link rel="stylesheet" href="style.css?v=c081b45dc9">
+<script type="module" src="js/app.js?v=c081b45dc9"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -36,7 +36,7 @@
   <form id="search" class="wrap" autocomplete="off" novalidate>
     <div class="field">
       <label class="hidden" for="q">What do you want to look up?</label>
-      <input id="q" type="text" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Company, domain, email or IP" aria-describedby="problem">
+      <input id="q" type="text" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Company, domain, phone or email" aria-describedby="problem">
       <kbd aria-hidden="true">Ctrl K</kbd>
       <button class="primary" type="submit">Look up</button>
     </div>
@@ -111,9 +111,10 @@
   <form method="dialog"><h2 id="help-title" tabindex="-1" autofocus>How to use</h2><button aria-label="Close how to use">Close</button></form>
   <ol>
     <li><b>Testing for a client?</b> First add what you’re allowed to test under <b>Scope</b>. Everything else gets marked.</li>
-    <li><b>Look something up.</b> Type a company, domain, email, username, IP address or name, then press Look up. A website address gives the most.</li>
+    <li><b>Look something up.</b> Type a company, domain, email, username, IP address, phone number or name, then press Look up. A website address gives the most.</li>
     <li><b>Read “What stands out”.</b> Open one to see how to confirm it and how to fix it.</li>
     <li><b>Dig deeper</b> with “Run deep check”: live hosts, open services and lookalike domains.</li>
+    <li><b>Checking a caller?</b> Type the number. You’ll see its likely type and any scam reports, not who owns it. The number goes to the FCC’s public database, and its first six digits through this site’s relay. Tick “Links only” to send nothing.</li>
     <li><b>Tidy up.</b> Pin what matters. Set aside what isn’t theirs or doesn’t count.</li>
     <li><b>“Write it up”</b> turns it into a report. Save the raw data to see what changed next time.</li>
   </ol>

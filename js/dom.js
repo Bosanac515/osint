@@ -1,5 +1,5 @@
 // Small page helpers shared by app.js and writeup.js.
-import { safeUrl } from './lib.js?v=d5d07fe80f';
+import { safeUrl } from './lib.js?v=c081b45dc9';
 
 export const $ = id => document.getElementById(id);
 /** Builds an element. Text always goes in as text, never as HTML; the page's policy blocks innerHTML outright. */

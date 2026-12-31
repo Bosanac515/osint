@@ -1,15 +1,15 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=d5d07fe80f';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=d5d07fe80f';
-import { RELAYED, SOURCES, testVtKey, vtKey } from './sources.js?v=d5d07fe80f';
-import { changes, readOldReport } from './compare.js?v=d5d07fe80f';
-import { detail } from './report.js?v=d5d07fe80f';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=d5d07fe80f';
-import { DEEP } from './deep.js?v=d5d07fe80f';
-import { observations } from './issues.js?v=d5d07fe80f';
-import { openWriteup } from './writeup.js?v=d5d07fe80f';
-import { LINKS } from './links.js?v=d5d07fe80f';
-import { checkKey, key, review } from './ai.js?v=d5d07fe80f';
-import { chart } from './chart.js?v=d5d07fe80f';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=c081b45dc9';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=c081b45dc9';
+import { RELAYED, SOURCES, testVtKey, vtKey } from './sources.js?v=c081b45dc9';
+import { changes, readOldReport } from './compare.js?v=c081b45dc9';
+import { detail } from './report.js?v=c081b45dc9';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=c081b45dc9';
+import { DEEP } from './deep.js?v=c081b45dc9';
+import { observations } from './issues.js?v=c081b45dc9';
+import { openWriteup } from './writeup.js?v=c081b45dc9';
+import { LINKS } from './links.js?v=c081b45dc9';
+import { checkKey, key, review } from './ai.js?v=c081b45dc9';
+import { chart } from './chart.js?v=c081b45dc9';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -30,7 +30,7 @@ const store = {
 
 const q = $('q');
 let chosen = null; // set when the visitor overrides the guess
-const LABELS = { company: 'Company', domain: 'Domain', email: 'Email', username: 'Username', ip: 'IP address', person: 'Person' };
+const LABELS = { company: 'Company', domain: 'Domain', email: 'Email', username: 'Username', ip: 'IP address', person: 'Person', phone: 'Phone' };
 $('types').append(...TYPES.map(t => h('label', {}, h('input', { type: 'radio', name: 'type', value: t, onchange: () => { chosen = t; } }), LABELS[t])));
 const showType = t => { for (const r of document.querySelectorAll('#types input')) r.checked = r.value === t; };
 
@@ -69,7 +69,7 @@ addEventListener('popstate', goHome);
 // --- One lookup ---------------------------------------------------------------------------
 
 const ORDER = ['Company', 'Related companies', 'SEC filings', 'Legal entities', 'Registration', 'Mail', 'Services in use', 'Known breaches', 'Possible vulnerabilities', 'Exposed services', 'Addresses', 'Subdomains',
-  'Lookalike domains', 'Reputation', 'Past page scans', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
+  'Scam reports', 'Phone number', 'People with this name', 'Lookalike domains', 'Reputation', 'Past page scans', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
 const runs = new Map(); // every lookup from this tab, kept in memory so you can go back and report on several at once
 let run = null;
 let scope = parseScope();
@@ -139,7 +139,7 @@ async function ask(me, source) {
 }
 
 function add(me, f, source) {
-  const id = `${f.group}\n${f.value}`.toLowerCase();
+  const id = `${f.group}\n${f.value}${f.key ? `\n${f.key}` : ''}`.toLowerCase(); // `key` keeps namesakes apart
   const known = me.findings.get(id);
   if (f.annotate) { if (known) { known.behind = f.behind; known.issues = [...new Set([...known.issues, ...f.issues])]; } return; }
   if (!known) { me.findings.set(id, { issues: [], ...f, id: `f${++me.n}`, sources: [source.name] }); return; }
@@ -156,7 +156,7 @@ function drawProgress(me) {
   const waiting = all.filter(s => s.className === 'asking').length, failed = all.filter(s => s.className === 'failed').length;
   const total = Object.keys(me.waits).length;
   $('progress').textContent = me.quiet ? 'Links only. Nothing was sent anywhere.'
-    : !total ? 'No automatic lookups for people. Work down the steps yourself.'
+    : !total ? 'No automatic lookups for this. Work down the steps yourself.'
       : all.length < total || waiting ? `${all.length - waiting} of ${total} sources answered` : failed ? `Done, but ${plural(failed, 'source')} didn’t work` : 'Done';
   const settled = all.length === total && !waiting;
   $('ledger').hidden = !all.length;
@@ -278,7 +278,7 @@ function toolRow(t, url) {
   return h('li', { className: `tool${t.touches ? ' touches' : ''}` }, link(t.name, url), h('p', {}, t.about),
     h('div', { className: 'tags' }, t.touches && h('span', { className: 'touch' }, 'May contact the target'), t.cost !== 'free' && h('span', {}, t.cost === 'paid' ? 'Paid' : 'Free tier'), t.login && h('span', {}, 'Login'), t.install && h('span', {}, 'Install'), t.stale && h('span', { className: 'touch' }, t.stale)));
 }
-const linksFor = s => LINKS.filter(l => l.types.includes(s.type)).map(l => ({ ...l, href: fill(l.url, { q: s.value, c: s.company }) })).filter(l => l.href);
+const linksFor = s => LINKS.filter(l => l.types.includes(s.type)).map(l => ({ ...l, href: fill(l.url, { q: s.value, c: s.company, n: s.nanp && s.value }) })).filter(l => l.href);
 
 function drawLinks(subject) {
   const groups = new Map();

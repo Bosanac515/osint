@@ -14,6 +14,8 @@ It's a static site with no build step, no accounts and no dependencies. One smal
 - **CDN notices** say when hosts sit behind a shared network such as Cloudflare or CloudFront, and leave out the ports and software seen there.
 - **Scope** takes the names and addresses you're allowed to test. Anything else is marked and kept out of observations, AI and host lists, and mismatches between a name and its address are flagged to confirm.
 - **Compare with an old report** shows what's new, gone or changed. Sources that didn't run both times are ignored, so an outage doesn't look like a change.
+- **Phone numbers** (US and Canada): likely line type including VoIP, the company holding the number block, city, and FCC and FTC scam reports. The FCC is asked for the number, the relay gets the first six digits, and the FTC files are checked in your browser. It never looks up who owns a number.
+- **People:** ORCID, Wikidata and GitHub matches, each kept separate, with ones mentioning the company first. No home addresses or relatives.
 - **More sources** (off by default) adds urlscan (last 30 days), Microsoft 365 setup and VirusTotal with your own key, through the relay.
 - **Links only** mode asks no outside service until you click something. Use it for client work.
 - **Open elsewhere** lists tools with the query already filled in, marked when a tool may contact the target.
@@ -30,7 +32,7 @@ People are never looked up automatically. Person mode is a list of links to work
 - The Groq key lives in `sessionStorage` for the current tab. The exact request is shown before it's sent, with the target's name swapped for a stand-in.
 - AI replies are treated as untrusted: unknown ids, tools and verdicts are dropped, and text is never rendered as HTML.
 
-- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 20 requests a minute per visitor, and writes no logs. The domain and any VirusTotal key travel in the request body, not the address.
+- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 20 requests a minute per visitor, and writes no logs. Phone lookups use it too, for the first six digits of a number. The domain and any VirusTotal key travel in the request body, not the address.
 
 ## Work on it
 

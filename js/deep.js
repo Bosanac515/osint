@@ -1,8 +1,8 @@
 // The deep check: slower lookups that run only when asked for. Same shape as sources.js, so app.js treats each step as a source.
 // Nothing here connects to the target. Cloudflare may pass DNS questions on to the target's name servers.
-import { dns, exposure, resolve } from './sources.js?v=d5d07fe80f';
-import { dkimBits, isPrivateIp, lookalikes, spfLookups } from './lib.js?v=d5d07fe80f';
-import { issuesFromName } from './issues.js?v=d5d07fe80f';
+import { dns, exposure, resolve } from './sources.js?v=c081b45dc9';
+import { dkimBits, isPrivateIp, lookalikes, spfLookups } from './lib.js?v=c081b45dc9';
+import { issuesFromName } from './issues.js?v=c081b45dc9';
 
 const MAX_HOSTS = 400;
 const SELECTORS = ['selector1', 'selector2', 'google', 'default', 'dkim', 'mail', 'k1', 'k2', 'k3', 's1', 's2', 'mandrill', 'smtp', 'zoho', 'protonmail', 'fm1', 'pm', 'mxvault'];

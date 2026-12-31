@@ -12,6 +12,9 @@ import { parseScope, scopeOf, scopeOfSubject } from '../js/scope.js';
 import { changes, readOldReport } from '../js/compare.js';
 import { exposure, RELAYED } from '../js/sources.js';
 import relay from '../worker/relay.js';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts, phoneOf } from '../js/phone.js';
+import { parseOrcid } from '../js/people.js';
+import { addDay } from '../scripts/update-dnc.mjs';
 import { files, stamped } from '../scripts/stamp.mjs';
 import { lostSearch, movedAway, repoOf, sold, staleNote } from '../scripts/check-links.mjs';
 
@@ -35,7 +38,7 @@ test('link templates always encode, and only https links are rendered', () => {
   assert.equal(L.fill('https://x.test/?q={q}', { q: 'a&b="c"#d' }), 'https://x.test/?q=a%26b%3D%22c%22%23d');
   assert.equal(L.fill('https://x.test/?q={c}', { q: 'a' }), null);
   for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'http://x.test', '//x.test', '']) assert.equal(L.safeUrl(bad), null, bad);
-  for (const l of LINKS) assert.ok(L.safeUrl(L.fill(l.url, { q: 'x"><svg onload=1>', c: 'y' })), l.name);
+  for (const l of LINKS) assert.ok(L.safeUrl(L.fill(l.url, { q: 'x"><svg onload=1>', c: 'y', n: 'z' })), l.name);
   for (const type of L.TYPES) { const ids = LINKS.filter(l => l.types.includes(type)).map(l => l.id); assert.equal(new Set(ids).size, ids.length, type); assert.ok(ids.length > 4, type); }
 });
 
@@ -111,7 +114,7 @@ test('page policy: allows every source host, and nothing weak', () => {
   const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io']);
   for (const host of used) assert.ok(allowed.has(host) || pages.has(host), `${host} is missing from connect-src`);
   for (const host of allowed) assert.ok(host === "'self'" || used.has(host), `${host} is allowed but unused`);
-  for (const s of [...SOURCES, ...DEEP]) if (s.host.includes('.')) assert.ok(allowed.has('https://' + s.host), s.host);
+  for (const s of [...SOURCES, ...DEEP]) if (s.host.includes('.') && !s.host.includes('relay')) assert.ok(allowed.has('https://' + s.host), s.host);
 });
 
 test('no HTML injection sinks, no inline code, no keys in the repo', () => {
@@ -145,7 +148,7 @@ test('observations: most urgent first, and set-aside or left-out ones disappear'
   assert.deepEqual(observations(run().findings, new Set(['risky-port'])).map(o => o.id), ['nonprod']);
   assert.equal(allObservations([run(), run()])[0].evidence.length, 2);
   for (const [id, i] of Object.entries(ISSUES)) assert.ok(['High', 'Medium', 'Low', 'Note'].includes(i.p) && i.title && i.why, id);
-  const used = new Set((read('js/lib.js') + read('js/sources.js') + read('js/deep.js') + read('js/issues.js').split('const RISKY')[1]).match(/'[a-z0-9-]+'/g).map(s => s.slice(1, -1)));
+  const used = new Set((read('js/lib.js') + read('js/sources.js') + read('js/deep.js') + read('js/phone.js') + read('js/issues.js').split('const RISKY')[1]).match(/'[a-z0-9-]+'/g).map(s => s.slice(1, -1)));
   for (const id of Object.keys(ISSUES)) assert.ok(used.has(id), `${id} is never raised`);
 });
 
@@ -371,4 +374,52 @@ test('security.txt has a contact and has not expired', () => {
   const txt = readFileSync(new URL('../.well-known/security.txt', import.meta.url), 'utf8');
   assert.match(txt, /^Contact: mailto:\S+@\S+$/m);
   assert.ok(Date.parse(txt.match(/^Expires: (.+)$/m)[1]) - Date.now() > 30 * 864e5, 'Renew Expires in .well-known/security.txt');
+});
+
+test('phone numbers: read, described and checked against reports, with made-up data', () => {
+  for (const typed of ['(212) 555-0142', '+1 212.555.0142', '12125550142']) assert.deepEqual(phoneOf(typed), { value: '212-555-0142', nanp: '2125550142' }, typed);
+  assert.deepEqual(phoneOf('+44 20 7946 0958'), { value: '+442079460958', nanp: null });
+  for (const not of ['8.8.8.8', '2026-12-31', '112-555-0142', 'acme.com', '555']) assert.equal(phoneOf(not), null, not);
+  assert.equal(L.detect('212-555-0142'), 'phone');
+  assert.equal(L.parse('12', 'phone').error.includes('complete phone number'), true);
+  assert.deepEqual(phoneFacts(phoneOf('900-555-0142'))[0].issues, ['phone-premium']);
+  assert.deepEqual(phoneFacts(phoneOf('876-200-1234'))[0].issues, ['phone-onering']);
+  assert.equal(phoneFacts(phoneOf('+44 20 7946 0958'))[0].value, 'United Kingdom');
+
+  const block = (x, name, type) => `<prefixdata><x>${x}</x><rc>Ames</rc><region>IA</region><company-name>${name}</company-name><company-type>${type}</company-type></prefixdata>`;
+  const xml = block('A', 'AT&amp;T MOBILITY', 'W') + block('4', 'TWILIO INTERNATIONAL', 'C');
+  assert.deepEqual(parsePrefix(xml, '2125554142').map(f => f.value), ['Internet phone (VoIP)', 'TWILIO INTERNATIONAL', 'Ames, IA']);
+  assert.deepEqual(parsePrefix(xml, '2125550142').map(f => f.value).slice(0, 2), ['Mobile', 'AT&T MOBILITY']);
+  assert.deepEqual(parsePrefix('<root></root>', '2125550142')[0].issues, ['phone-unassigned']);
+
+  assert.deepEqual(parseFcc([])[0].issues, []);
+  const fcc = parseFcc([{ ticket_created: '2026-02-01T00:00:00', type_of_call_or_messge: 'Prerecorded Voice' }, { ticket_created: '2025-01-05T00:00:00' }])[0];
+  assert.deepEqual([fcc.value, fcc.note], ['2 FCC complaints', '2025-01-05 to 2026-02-01; Prerecorded Voice (1)']);
+
+  const numbers = new Map();
+  const csv = 'Company_Phone_Number,Created_Date,Violation_Date,Consumer_City,Consumer_State,Consumer_Area_Code,Subject,Recorded_Message_Or_Robocall\r\n2125550142,2026-12-01 00:00:00,x,"Town, The",IA,515,"Debt, ""relief""",Y\r\n2125550142,2026-12-02 00:00:00,x,y,IA,515,Other,N\r\n,2026-12-02 00:00:00,x,y,IA,515,Other,N\r\n';
+  assert.equal(addDay(csv, numbers), 2);
+  assert.deepEqual(numbers.get('2125550142'), [2, 1, '2026-12-02', 'Debt, "relief"']);
+  assert.throws(() => addDay('<html>', numbers), /changed shape/);
+  assert.equal(parseDnc(numbers.get('2125550142'), { from: 'a', to: 'b' })[0].value, '2 FTC reports');
+  assert.deepEqual(parseDnc(undefined, { from: 'a', to: 'b' })[0].issues, []);
+});
+
+test('people: company matches come first and namesakes stay separate', () => {
+  const one = (id, org) => ({ 'orcid-id': id, 'given-names': 'Sam', 'family-names': 'Doe', 'institution-name': [org] });
+  const rows = parseOrcid({ 'expanded-result': [one('0000-0000-0000-0001', 'Other College'), one('0000-0000-0000-0002', 'Acme Labs'), one('not-an-id', 'Acme')] }, 'Acme');
+  assert.deepEqual(rows.map(r => r.key), ['https://orcid.org/0000-0000-0000-0002', 'https://orcid.org/0000-0000-0000-0001']);
+  assert.match(rows[0].note, /^Mentions Acme\./);
+});
+
+test('relay: a phone lookup takes six digits and nothing else', async () => {
+  const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async url => (seen.push(String(url)), new Response('<root></root>'));
+  const env = { LIMIT: { limit: async () => ({ success: true }) } };
+  const ask = domain => { const body = JSON.stringify({ source: 'prefix', domain }); return relay.fetch(new Request('https://osint.bosatek.com/relay', { method: 'POST', headers: { origin: 'https://osint.bosatek.com', 'content-length': String(body.length) }, body }), env); };
+  try {
+    assert.deepEqual(await (await ask('212555')).json(), { xml: '<root></root>' });
+    for (const bad of ['2125550', '112555', '21255a', 'acme.com', '212555&x=1']) assert.equal((await ask(bad)).status, 400, bad);
+    assert.deepEqual(seen, ['https://localcallingguide.com/xmlprefix.php?npa=212&nxx=555']);
+  } finally { globalThis.fetch = real; }
 });

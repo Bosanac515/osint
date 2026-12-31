@@ -1,7 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=d5d07fe80f';
-import { describePort } from './issues.js?v=d5d07fe80f';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=d5d07fe80f';
+import { tabKey } from './dom.js?v=c081b45dc9';
+import { describePort } from './issues.js?v=c081b45dc9';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=c081b45dc9';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=c081b45dc9';
+import { namesakes, parseOrcid } from './people.js?v=c081b45dc9';
 
 const MAX_BYTES = 15e6;
 
@@ -159,6 +161,40 @@ export const RELAYED = [
 ];
 
 export const SOURCES = [
+  { id: 'number', name: 'Number check', host: 'this page', types: ['phone'], run: async subject => phoneFacts(subject) },
+  { id: 'block', name: 'Number block', host: 'localcallingguide.com through this site’s relay, first six digits only', types: ['phone'], run: async ({ nanp, signal }) => {
+    if (!nanp || /^(800|833|844|855|866|877|888|900)/.test(nanp)) return [];
+    const json = await relay('prefix', nanp.slice(0, 6), signal); // the relay's "domain" field carries the six digits
+    if (!json) throw new Error('Couldn’t look up the number block');
+    return parsePrefix(json.xml, nanp);
+  } },
+  { id: 'fcc', name: 'FCC complaints', host: 'opendata.fcc.gov', types: ['phone'], run: async ({ value, nanp, signal }) => (nanp
+    ? parseFcc(await get(`https://opendata.fcc.gov/resource/3xyp-aqkj.json?caller_id_number=${value}&$select=ticket_created,type_of_call_or_messge&$order=ticket_created%20DESC&$limit=1000`, { signal })) : []) },
+  { id: 'ftc', name: 'FTC reported calls', host: 'this site’s copy of the FTC files, your number isn’t sent', types: ['phone'], run: async ({ nanp, signal }) => {
+    if (!nanp) return [];
+    const dates = await get('data/dnc/index.json', { signal });
+    const area = await get(`data/dnc/${nanp.slice(0, 3)}.json`, { signal, allow: [404] });
+    return parseDnc(area?.[nanp.slice(3)], dates);
+  } },
+
+  { id: 'orcid', name: 'ORCID', host: 'pub.orcid.org', types: ['person'], run: async ({ value, company, signal }) => {
+    const words = value.replace(/["\\]/g, '').split(' '), family = words.pop();
+    const q = `family-name:"${family}"${words.length ? ` AND given-names:"${words.join(' ')}"` : ''}`;
+    const json = await get(`https://pub.orcid.org/v3.0/expanded-search/?rows=20&q=${encodeURIComponent(q)}`, { signal, headers: { accept: 'application/json' } });
+    return parseOrcid(json, company);
+  } },
+  { id: 'wikipeople', name: 'Wikidata', host: 'www.wikidata.org', types: ['person'], run: async ({ value, company, signal }) => {
+    const api = q => get(`https://www.wikidata.org/w/api.php?format=json&origin=*&${q}`, { signal });
+    const { search = [] } = await api(`action=wbsearchentities&language=en&type=item&limit=15&search=${encodeURIComponent(value)}`);
+    if (!search.length) return [];
+    const { entities } = await api(`action=wbgetentities&props=claims&ids=${search.map(s => s.id).join('|')}`);
+    const human = search.filter(s => entities[s.id]?.claims?.P31?.some(c => c.mainsnak.datavalue?.value.id === 'Q5'));
+    return namesakes(human.map(s => ({ value: s.label, text: s.description ?? '', note: s.description ?? 'Listed in Wikidata', href: `https://www.wikidata.org/wiki/${s.id}` })), company);
+  } },
+  { id: 'ghpeople', name: 'GitHub', host: 'api.github.com', types: ['person'], run: async ({ value, signal }) =>
+    ((await get(`https://api.github.com/search/users?q=${encodeURIComponent(value)}+in:name+type:user&per_page=6`, { signal })).items ?? [])
+      .map(u => ({ group: 'People with this name', value: u.login, note: 'GitHub account showing this name', href: `https://github.com/${encodeURIComponent(u.login)}` })) },
+
   { id: 'wikidata', name: 'Wikidata', host: 'www.wikidata.org', types: ['company'], run: wikidata },
   { id: 'sec', name: 'SEC EDGAR', host: 'data.sec.gov', types: ['company'], after: 'wikidata', run: async ({ state, signal }) => {
     if (!/^\d{1,10}$/.test(state.cik ?? '')) return [];
