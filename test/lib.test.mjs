@@ -365,3 +365,10 @@ test('link check: sold domains and abandoned tools', () => {
   assert.equal(staleNote({ pushed_at: '2025-05-01T00:00:00Z' }, now), undefined);
 });
 
+
+// Fails a month early, so the weekly run emails a reminder to renew the date.
+test('security.txt has a contact and has not expired', () => {
+  const txt = readFileSync(new URL('../.well-known/security.txt', import.meta.url), 'utf8');
+  assert.match(txt, /^Contact: mailto:\S+@\S+$/m);
+  assert.ok(Date.parse(txt.match(/^Expires: (.+)$/m)[1]) - Date.now() > 30 * 864e5, 'Renew Expires in .well-known/security.txt');
+});
