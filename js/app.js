@@ -1,17 +1,17 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=ed10d3c1e4';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=ed10d3c1e4';
-import { RELAYED, SOURCES } from './sources.js?v=ed10d3c1e4';
-import { changes, readOldReport } from './compare.js?v=ed10d3c1e4';
-import { detail } from './report.js?v=ed10d3c1e4';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=ed10d3c1e4';
-import { DEEP } from './deep.js?v=ed10d3c1e4';
-import { observations } from './issues.js?v=ed10d3c1e4';
-import { openWriteup } from './writeup.js?v=ed10d3c1e4';
-import { LINKS } from './links.js?v=ed10d3c1e4';
-import { checkKey, key, review } from './ai.js?v=ed10d3c1e4';
-import { KEYED } from './services.js?v=ed10d3c1e4';
-import { nameOfService, savedKeys, setupKeys } from './keys.js?v=ed10d3c1e4';
-import { chart } from './chart.js?v=ed10d3c1e4';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=71b630d8ae';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=71b630d8ae';
+import { RELAYED, SOURCES } from './sources.js?v=71b630d8ae';
+import { changes, readOldReport } from './compare.js?v=71b630d8ae';
+import { detail } from './report.js?v=71b630d8ae';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=71b630d8ae';
+import { DEEP } from './deep.js?v=71b630d8ae';
+import { observations } from './issues.js?v=71b630d8ae';
+import { openWriteup } from './writeup.js?v=71b630d8ae';
+import { LINKS } from './links.js?v=71b630d8ae';
+import { checkKey, key, review } from './ai.js?v=71b630d8ae';
+import { KEYED } from './services.js?v=71b630d8ae';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=71b630d8ae';
+import { chart } from './chart.js?v=71b630d8ae';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {

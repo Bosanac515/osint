@@ -1,7 +1,7 @@
 // Sources that need the visitor's own key. Each runs only while its key is saved in this tab.
-import { tabKey } from './dom.js?v=ed10d3c1e4';
-import { parseHostList } from './lib.js?v=ed10d3c1e4';
-import { get, relay } from './sources.js?v=ed10d3c1e4';
+import { tabKey } from './dom.js?v=71b630d8ae';
+import { parseHostList } from './lib.js?v=71b630d8ae';
+import { get, relay } from './sources.js?v=71b630d8ae';
 
 const rep = (value, note, issues = [], href) => ({ group: 'Reputation', value, note, issues, href });
 const count = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -89,10 +89,10 @@ const hunter = keyed('hunter', {
   test: async k => { const d = (await relay('hunter-account', '', undefined, k))?.data; const c = d?.requests?.credits ?? d?.requests?.searches; return `The key works.${c ? ` ${c.used} of ${c.available} credits used.` : ''}`; } });
 
 const abuseipdb = keyed('abuseipdb', { test: async k => { await relay('abuseipdb', '1.1.1.1', undefined, k); return 'The key works.'; } });
-const greynoise = keyed('greynoise', { test: async k => { await relay('greynoise', '8.8.8.8', undefined, k); return 'The key works.'; } });
+const greynoise = keyed('greynoise', { test: async k => { await relay('greynoise-account', '', undefined, k); return 'The key works.'; } });
 const otx = keyed('otx', { test: async (k, signal) => { if (!await get('https://otx.alienvault.com/api/v1/users/me', { signal, headers: { 'x-otx-api-key': k }, allow: [403] })) throw new Error('That key was rejected'); return 'The key works.'; } });
 const ipqs = keyed('ipqs', { test: async k => { refused(await relay('ipqs-account', '', undefined, k)); return 'The key works.'; } });
-const urlscan = keyed('urlscan', { test: async k => { await relay('urlscan-account', '', undefined, k); return 'The key works.'; } });
+const urlscan = keyed('urlscan', { test: async k => { await relay('urlscan-account', '', undefined, k).catch(e => { throw /error 400/.test(e.message) ? new Error('That key was rejected') : e; }); return 'The key works.'; } });
 
 /** Services a key can be saved for, in the order the panel shows them. */
 export const SERVICES = [vt, shodan, hunter, abuseipdb, greynoise, otx, ipqs, urlscan];

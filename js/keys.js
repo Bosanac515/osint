@@ -1,7 +1,7 @@
 // The panel where visitors add their own keys. Icons are drawn for this site, not the companies' logos.
-import { $, button, h, link } from './dom.js?v=ed10d3c1e4';
-import { SERVICES } from './services.js?v=ed10d3c1e4';
-import { checkKey, key as groqKey } from './ai.js?v=ed10d3c1e4';
+import { $, button, h, link } from './dom.js?v=71b630d8ae';
+import { SERVICES } from './services.js?v=71b630d8ae';
+import { checkKey, key as groqKey } from './ai.js?v=71b630d8ae';
 
 const ICONS = {
   virustotal: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',

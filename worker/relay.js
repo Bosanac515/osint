@@ -29,6 +29,7 @@ const SOURCES = {
   'hunter-account': hunter(NOTHING, () => 'account'),
   abuseipdb: { takes: IP, header: 'key', url: a => `https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(a)}&maxAgeInDays=90` },
   greynoise: { takes: IP, header: 'key', url: a => `https://api.greynoise.io/v3/community/${encodeURIComponent(a)}` },
+  'greynoise-account': { takes: NOTHING, header: 'key', url: () => 'https://api.greynoise.io/ping' }, // the lookup above answers even with a wrong key
   'ipqs-phone': ipqs(PHONE, (k, v) => `phone/${k}/1${v}`),
   'ipqs-email': ipqs(EMAIL, (k, v) => `email/${k}/${encodeURIComponent(v)}`),
   'ipqs-ip': ipqs(IP, (k, v) => `ip/${k}/${encodeURIComponent(v)}`),
@@ -57,7 +58,7 @@ export default {
 
     try {
       const res = await fetch(to.url(value, key), { redirect: 'manual', signal: AbortSignal.timeout(15000), ...(to.cache && { cf: { cacheTtlByStatus: { '200-299': 86400, '300-599': 0 }, cacheEverything: true } }), headers: { accept: 'application/json', 'user-agent': `BosaTek-OSINT (+${HOME})`, ...(header && { [header]: key }) } });
-      if (!res.ok) { await res.body?.cancel(); return reply([401, 403, 404, 429].includes(res.status) ? res.status : 502, { error: 'The source refused' }); }
+      if (!res.ok) { await res.body?.cancel(); return reply([400, 401, 403, 404, 429].includes(res.status) ? res.status : 502, { error: 'The source refused' }); }
       const text = await res.text();
       if (text.length > MAX_BYTES) return reply(502, { error: 'Answer too large' });
       if (source === 'prefix') return reply(200, { xml: text }); // read as text by the page, never as markup

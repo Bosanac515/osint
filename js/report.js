@@ -1,5 +1,5 @@
 // Turns lookups into a report. One list of blocks feeds every format, so Word, PDF and Markdown always say the same thing.
-import { ISSUES, observations } from './issues.js?v=ed10d3c1e4';
+import { ISSUES, observations } from './issues.js?v=71b630d8ae';
 
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const list = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
