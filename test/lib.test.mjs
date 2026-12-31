@@ -11,6 +11,7 @@ import { toDocx } from '../js/docx.js';
 import { parseScope, scopeOf, scopeOfSubject } from '../js/scope.js';
 import { changes, readOldReport } from '../js/compare.js';
 import { exposure, RELAYED } from '../js/sources.js';
+import * as K from '../js/services.js';
 import relay from '../worker/relay.js';
 import { parseDnc, parseFcc, parsePrefix, phoneFacts, phoneOf } from '../js/phone.js';
 import { parseOrcid } from '../js/people.js';
@@ -111,11 +112,11 @@ test('page policy: allows every source host, and nothing weak', () => {
   const csp = read('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.ok(!/unsafe|\*|http:|data:|blob:/.test(csp));
   const allowed = new Set(csp.match(/connect-src ([^;]+)/)[1].split(' '));
-  const used = new Set([...(read('js/sources.js') + read('js/ai.js') + read('js/deep.js')).matchAll(/(?:get\(`|=> `|'|WD = '|`)(https:\/\/[a-z0-9.-]+)(?=[/'`])/g)].map(m => m[1]));
-  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io']);
+  const used = new Set([...(read('js/sources.js') + read('js/ai.js') + read('js/deep.js') + read('js/services.js')).matchAll(/(?:get\(`|=> `|'|WD = '|`)(https:\/\/[a-z0-9.-]+)(?=[/'`])/g)].map(m => m[1]));
+  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io', 'https://www.virustotal.com', 'https://www.abuseipdb.com']);
   for (const host of used) assert.ok(allowed.has(host) || pages.has(host), `${host} is missing from connect-src`);
   for (const host of allowed) assert.ok(host === "'self'" || used.has(host), `${host} is allowed but unused`);
-  for (const s of [...SOURCES, ...DEEP]) if (s.host.includes('.') && !s.host.includes('relay')) assert.ok(allowed.has('https://' + s.host), s.host);
+  for (const s of [...SOURCES, ...DEEP, ...K.KEYED]) if (s.host.includes('.') && !s.host.includes('relay')) assert.ok(allowed.has('https://' + s.host), s.host);
 });
 
 test('no HTML injection sinks, no inline code, no keys in the repo', () => {
@@ -149,7 +150,7 @@ test('observations: most urgent first, and set-aside or left-out ones disappear'
   assert.deepEqual(observations(run().findings, new Set(['risky-port'])).map(o => o.id), ['nonprod']);
   assert.equal(allObservations([run(), run()])[0].evidence.length, 2);
   for (const [id, i] of Object.entries(ISSUES)) assert.ok(['High', 'Medium', 'Low', 'Note'].includes(i.p) && i.title && i.why, id);
-  const used = new Set((read('js/lib.js') + read('js/sources.js') + read('js/deep.js') + read('js/phone.js') + read('js/issues.js').split('const RISKY')[1]).match(/'[a-z0-9-]+'/g).map(s => s.slice(1, -1)));
+  const used = new Set((read('js/lib.js') + read('js/sources.js') + read('js/deep.js') + read('js/phone.js') + read('js/services.js') + read('js/issues.js').split('const RISKY')[1]).match(/'[a-z0-9-]+'/g).map(s => s.slice(1, -1)));
   for (const id of Object.keys(ISSUES)) assert.ok(used.has(id), `${id} is never raised`);
 });
 
@@ -286,9 +287,9 @@ test('sources behind the relay', () => {
   assert.ok(u[1].href.endsWith('/a%2F..%2Fb/'));
   assert.equal(L.parseRealm({ NameSpaceType: 'Federated', AuthURL: 'https://adfs.acme.com/adfs/ls/?x=1' })[0].value, 'adfs.acme.com');
   assert.deepEqual([L.parseRealm({ NameSpaceType: 'Unknown' }), L.parseRealm({}).length], [[], 0]);
-  const v = L.parseVirusTotal({ data: { attributes: { last_analysis_stats: { malicious: 2, suspicious: 0, harmless: 60, undetected: 30 } } } }, { data: [{ id: 'a.acme.com' }, { id: 'x.test' }] }, 'acme.com');
-  assert.deepEqual(v.map(f => f.value), ['2 of 92 security vendors flag this domain', 'a.acme.com']);
-  assert.deepEqual(L.parseVirusTotal(null, null, 'acme.com'), []);
+  const v = K.parseVt({ data: { attributes: { last_analysis_stats: { malicious: 2, suspicious: 0, harmless: 60, undetected: 30 } } } }, { data: [{ id: 'a.acme.com' }, { id: 'x.test' }] }, 'acme.com', 'domain');
+  assert.deepEqual(v.map(f => f.value), ['2 of 92 security vendors flag this', 'a.acme.com']);
+  assert.deepEqual(K.parseVt(null, null, 'acme.com', 'domain'), []);
   for (const s of RELAYED) assert.match(s.host, /relay/);
 });
 
@@ -427,4 +428,38 @@ test('relay: a phone lookup takes six digits and nothing else', async () => {
 
 test('link check: has a sample for every type, so every prefilled link can be tried', () => {
   for (const l of LINKS) assert.ok(L.fill(l.url, { q: SAMPLE[l.types[0]], c: 'x', n: SAMPLE[l.types[0]] }), l.name);
+});
+
+test('keyed services: parsers keep what matters and never a phone owner', () => {
+  const h = K.parseHunter({ meta: { results: 40 }, data: { emails: [{ value: 'jane@acme.com', first_name: 'Jane', last_name: 'Doe', position: 'CFO', phone_number: null, confidence: 90 }, { value: '<img>' }] } });
+  assert.deepEqual([h.length, h[0].note, h[0].person, h.partial], [1, 'Jane Doe, CFO, 90% confidence', 'Jane Doe', 'showing 1 of 40']);
+  const p = K.parseIpqs({ success: true, name: 'Owner Name', fraud_score: 90, line_type: 'VOIP', carrier: 'X', active: false }, 'phone');
+  assert.ok(!JSON.stringify(p).includes('Owner'));
+  assert.deepEqual(p[0].issues, ['fraud-score']);
+  assert.throws(() => K.parseIpqs({ success: false }, 'ip'), /refused/);
+  assert.deepEqual(K.parseAbuse({ data: { ipAddress: '1.1.1.1', abuseConfidenceScore: 80, totalReports: 2 } })[0].issues, ['ip-abuse']);
+  assert.equal(K.parseGreynoise(null)[0].value, 'Not seen scanning the internet');
+  assert.deepEqual(K.parseOtx({ pulse_info: { count: 0 } })[0].value, 'No threat reports name this');
+  assert.deepEqual(K.parseShodan({}), []);
+  for (const s of K.SERVICES) assert.ok(!s.format.test('a/../b?c=1&d=2'), s.id);
+});
+
+test('relay: keyed services check the value and the key before fetching', async () => {
+  const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async (url, init) => { seen.push([String(url), init.headers]); return new Response('{}'); };
+  const call = async (source, domain, key) => {
+    const body = JSON.stringify({ source, domain, key });
+    return (await relay.fetch(new Request('https://osint.bosatek.com/relay', { method: 'POST', headers: { origin: 'https://osint.bosatek.com', 'content-length': String(body.length) }, body }), { LIMIT: { limit: async () => ({ success: true }) } })).status;
+  };
+  const key = 'Ab1_-'.repeat(8);
+  try {
+    for (const [source, value, k, status] of [['hunter-domain', 'acme.com&limit=100', key, 400], ['hunter-account', 'x', key, 400], ['abuseipdb', 'acme.com', key, 400], ['greynoise', '8.8.8.8/32', key, 400], ['ipqs-phone', '+15155550123', key, 400],
+      ['ipqs-email', 'a@b.com/../x', key, 400], ['ipqs-account', '', 'aaaa/../../aaaaaaaaaaaa', 401], ['hunter-domain', 'acme.com', undefined, 401]]) assert.equal(await call(source, value, k), status, source);
+    assert.equal(seen.length, 0);
+    await call('hunter-domain', 'acme.com', key);
+    await call('abuseipdb', '1.1.1.1', key);
+    await call('ipqs-phone', '2025550123', key);
+    assert.deepEqual([seen[0][0], seen[0][1]['x-api-key'], seen[1][1].key], ['https://api.hunter.io/v2/domain-search?domain=acme.com&limit=10', key, key]);
+    assert.equal(seen[2][0], `https://www.ipqualityscore.com/api/json/phone/${key}/12025550123`);
+  } finally { globalThis.fetch = real; }
 });

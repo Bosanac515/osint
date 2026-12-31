@@ -1,6 +1,6 @@
 // Pure logic: no DOM, no network. Everything here runs under `npm test`.
 
-import { phoneOf } from './phone.js?v=b8e611afa9';
+import { phoneOf } from './phone.js?v=ed10d3c1e4';
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const CORPORATE = /\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|llp|lp|ag|sa|bv|group|holdings|bank|university|college|foundation|partners|systems|technologies)\b\.?/i;
 // shortcut: covers common two-part suffixes only, swap in the Public Suffix List if a country is missing
@@ -258,12 +258,6 @@ export function parseRealm(json) {
   const login = json.NameSpaceType === 'Federated' && hostOf(String(json.AuthURL ?? ''));
   return login ? [{ group: 'Services in use', value: login, note: 'Handles their Microsoft 365 sign-ins', kind: 'domain' }]
     : json.NameSpaceType === 'Managed' ? [{ group: 'Services in use', value: 'Microsoft 365 sign-in', note: `Microsoft checks the passwords itself${json.FederationBrandName ? `. Listed as ${String(json.FederationBrandName).slice(0, 80)}` : ''}` }] : [];
-}
-
-export function parseVirusTotal(info, names, root) {
-  const s = info?.data?.attributes?.last_analysis_stats ?? {}, bad = (s.malicious ?? 0) + (s.suspicious ?? 0), all = Object.values(s).reduce((a, b) => a + Number(b), 0);
-  return [...(all ? [{ group: 'Reputation', value: bad ? `${bad} of ${all} security vendors flag this domain` : 'No security vendor flags this domain', note: bad ? 'One or two flags are often mistakes' : `Checked against ${all}`, href: `https://www.virustotal.com/gui/domain/${root}` }] : []),
-    ...parseHostList((names?.data ?? []).map(d => d.id), root)];
 }
 
 // --- Email format finder ----------------------------------------------------------------

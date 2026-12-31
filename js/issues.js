@@ -25,6 +25,8 @@ export const ISSUES = {
   'phone-reported': { p: 'Medium', title: 'People have reported calls from this number', why: 'Reports aren’t checked, and scammers fake caller ID, so the real owner may have nothing to do with it.', check: 'Don’t call back. Find the organisation’s number on its own website and call that.', fix: 'Report a bad call at reportfraud.ftc.gov or consumercomplaints.fcc.gov.' },
   'phone-unassigned': { p: 'Medium', title: 'This number may not exist', why: 'No company is listed as holding it. A call showing this number was probably faked.', check: 'Treat the caller as unknown.', fix: '' },
   'phone-voip': { p: 'Note', title: 'This looks like an internet phone number', why: 'They are cheap and quick to get, so scammers like them. Plenty of real people and businesses use them too.', check: 'Confirm who is calling another way.', fix: '' },
+  'ip-abuse': { p: 'Medium', title: 'This address has been reported for attacks', why: 'Other networks reported it, or it was seen probing the internet in harmful ways.', check: 'See when and what was reported, and whether the address still belongs to the same owner.', fix: 'If it’s yours, look for a compromised system behind it.' },
+  'fraud-score': { p: 'Medium', title: 'A fraud scoring service rates this as risky', why: 'It is an estimate from one company, and it can be wrong.', check: 'Confirm another way before you act on it.', fix: '' },
   'caa-missing': { p: 'Note', title: 'Any certificate authority can issue for this domain', why: 'A CAA record limits who can issue certificates. There isn’t one.', check: '', fix: 'Add a CAA record naming the authorities in use.' },
 };
 const RANK = ['High', 'Medium', 'Low', 'Note'];

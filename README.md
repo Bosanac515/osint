@@ -16,10 +16,11 @@ It's a static site with no build step, no accounts and no dependencies. One smal
 - **Compare with an old report** shows what's new, gone or changed. Sources that didn't run both times are ignored, so an outage doesn't look like a change.
 - **Phone numbers** (US and Canada): likely line type including VoIP, the company holding the number block, city, and FCC and FTC scam reports. The FCC is asked for the number, the relay gets the first six digits, and the FTC files are checked in your browser. It never looks up who owns a number.
 - **People:** ORCID, Wikidata and GitHub matches, each kept separate, with ones mentioning the company first. No home addresses or relatives.
-- **More sources** (off by default) adds urlscan (last 30 days), Microsoft 365 setup and VirusTotal with your own key, through the relay.
+- **More sources** (off by default) adds urlscan (last 30 days) and Microsoft 365 setup, through the relay.
+- **API keys** (optional): visitors save their own VirusTotal, Shodan, Hunter, AbuseIPDB, GreyNoise, AlienVault OTX, IPQualityScore, urlscan and Groq keys, each with a tester. A saved key is used in every lookup it fits, unless “Links only” is on. Work contacts from Hunter are never sent to the AI, and an owner name from IPQualityScore is never shown.
 - **Links only** mode asks no outside service until you click something. Use it for client work.
 - **Open elsewhere** lists tools with the query already filled in, marked when a tool may contact the target.
-- **Email format finder** works out a pattern from examples you paste.
+- **Email format finder** works out a pattern from examples you paste, then builds addresses for a list of names.
 - **Case file** keeps pinned findings and notes in the browser and exports Markdown.
 - **AI** (optional) uses the visitor's own free Groq key to flag likely false positives and draft the report summary. It never removes anything, and figures or hosts it makes up are pointed out.
 
@@ -29,10 +30,11 @@ People are never looked up automatically. Person mode is a list of links to work
 
 - The page policy allows scripts from this site only, blocks HTML injection with Trusted Types, and lists every host the page may contact.
 - Searches never go in the address bar, page title or this site's logs. The services listed under a result do receive the query.
-- The Groq key lives in `sessionStorage` for the current tab. The exact request is shown before it's sent, with the target's name swapped for a stand-in.
+- API keys live in `sessionStorage` for the current tab. Shodan, AlienVault OTX and Groq are asked directly; the others refuse browsers, so the key passes through the relay.
+- For AI, the exact request is shown before it's sent, with the target's name swapped for a stand-in.
 - AI replies are treated as untrusted: unknown ids, tools and verdicts are dropped, and text is never rendered as HTML.
 
-- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 20 requests a minute per visitor, and writes no logs. Phone lookups use it too, for the first six digits of a number. The domain and any VirusTotal key travel in the request body, not the address.
+- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 20 requests a minute per visitor, and writes no logs. Phone lookups use it too, for the first six digits of a number. The search and any key travel in the request body, not this site's address.
 
 ## Work on it
 
@@ -48,7 +50,7 @@ GitHub Actions runs the tests on every push and checks the directory's links and
 
 ## Data terms
 
-Shodan InternetDB is free to use at work, but not inside a product you charge for. Keep this site free, or license that data first. Breach data is from [Have I Been Pwned](https://haveibeenpwned.com) (CC BY 4.0).
+Shodan InternetDB is free to use at work, but not inside a product you charge for. Keep this site free, or license that data first. Each keyed service has its own terms; use work contacts only for testing you're authorized to do. Breach data is from [Have I Been Pwned](https://haveibeenpwned.com) (CC BY 4.0).
 
 VirusTotal's free keys aren't allowed for business work.
 

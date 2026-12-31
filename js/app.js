@@ -1,15 +1,17 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=b8e611afa9';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=b8e611afa9';
-import { RELAYED, SOURCES, testVtKey, vtKey } from './sources.js?v=b8e611afa9';
-import { changes, readOldReport } from './compare.js?v=b8e611afa9';
-import { detail } from './report.js?v=b8e611afa9';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=b8e611afa9';
-import { DEEP } from './deep.js?v=b8e611afa9';
-import { observations } from './issues.js?v=b8e611afa9';
-import { openWriteup } from './writeup.js?v=b8e611afa9';
-import { LINKS } from './links.js?v=b8e611afa9';
-import { checkKey, key, review } from './ai.js?v=b8e611afa9';
-import { chart } from './chart.js?v=b8e611afa9';
+import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=ed10d3c1e4';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=ed10d3c1e4';
+import { RELAYED, SOURCES } from './sources.js?v=ed10d3c1e4';
+import { changes, readOldReport } from './compare.js?v=ed10d3c1e4';
+import { detail } from './report.js?v=ed10d3c1e4';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=ed10d3c1e4';
+import { DEEP } from './deep.js?v=ed10d3c1e4';
+import { observations } from './issues.js?v=ed10d3c1e4';
+import { openWriteup } from './writeup.js?v=ed10d3c1e4';
+import { LINKS } from './links.js?v=ed10d3c1e4';
+import { checkKey, key, review } from './ai.js?v=ed10d3c1e4';
+import { KEYED } from './services.js?v=ed10d3c1e4';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=ed10d3c1e4';
+import { chart } from './chart.js?v=ed10d3c1e4';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -37,19 +39,20 @@ const showType = t => { for (const r of document.querySelectorAll('#types input'
 q.oninput = () => { chosen = null; showType(detect(q.value)); $('problem').textContent = ''; };
 $('quiet').checked = store.read('links-only', false) === true;
 $('quiet').onchange = e => store.write('links-only', e.target.checked);
-const setMore = on => { $('more').checked = on; $('vt').hidden = !on; };
-setMore(store.read('more-sources', false) === true);
-$('more').onchange = e => { store.write('more-sources', e.target.checked); setMore(e.target.checked); };
-$('vt-key').value = vtKey.get() ?? '';
-const BAD_VT = 'That doesn’t look like a VirusTotal key. They’re 64 letters and numbers.';
-const vtSay = text => { $('vt-status').textContent = text; };
-$('vt-key').onchange = e => { const k = e.target.value.trim(), ok = /^[0-9a-f]{64}$/.test(k); if (ok) vtKey.set(k); else vtKey.clear(); vtSay(k && !ok ? BAD_VT : ''); };
-$('vt-test').onclick = async () => {
-  const k = vtKey.get();
-  if (!k) return vtSay($('vt-key').value.trim() ? BAD_VT : 'Paste your key first.');
-  vtSay('Checking…');
-  try { await testVtKey(k); vtSay('The key works.'); } catch (e) { vtSay(`${e.message}.`); }
-};
+$('more').checked = store.read('more-sources', false) === true;
+$('more').onchange = e => store.write('more-sources', e.target.checked);
+function keysChanged() {
+  $('keys-count').textContent = savedKeys() || '';
+  drawAi();
+  if (run) drawHint(run);
+}
+const openKeys = setupKeys(() => keysChanged());
+$('open-keys').onclick = openKeys;
+function drawHint(me) {
+  const unused = me.quiet ? [] : KEYED.filter(s => s.types.includes(me.subject.type) && !s.needs.get());
+  $('key-hint').hidden = !unused.length;
+  $('key-hint').replaceChildren(...(unused.length ? [`A key adds more here: ${unused.map(s => nameOfService(s.id)).join(', ')}. `, button('Add keys', openKeys)] : []));
+}
 $('search').onsubmit = e => { e.preventDefault(); lookUp(q.value, chosen ?? undefined); };
 for (const b of document.querySelectorAll('.examples button')) b.onclick = () => lookUp(b.textContent);
 addEventListener('keydown', e => {
@@ -69,7 +72,7 @@ addEventListener('popstate', goHome);
 // --- One lookup ---------------------------------------------------------------------------
 
 const ORDER = ['Company', 'Related companies', 'SEC filings', 'Legal entities', 'Registration', 'Mail', 'Services in use', 'Known breaches', 'Possible vulnerabilities', 'Exposed services', 'Addresses', 'Subdomains',
-  'Scam reports', 'Phone number', 'People with this name', 'Lookalike domains', 'Reputation', 'Past page scans', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
+  'Scam reports', 'Phone number', 'People with this name', 'Work contacts', 'Lookalike domains', 'Reputation', 'Past page scans', 'Network', 'Location', 'Open ports', 'Software', 'Tags', 'Hostnames', 'Accounts with this name', 'GitHub organizations', 'Other matches for this name'];
 const runs = new Map(); // every lookup from this tab, kept in memory so you can go back and report on several at once
 let run = null;
 let scope = parseScope();
@@ -84,7 +87,7 @@ function lookUp(input, type, extra = {}) {
   runs.get(id)?.stop.abort();
   const me = { subject, input, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), waits: {}, expanded: new Set(), mixed: {}, dismissed: new Set(), qid: extra.qid, quiet: $('quiet').checked, n: 0 };
   runs.set(id, me);
-  for (const s of me.quiet ? [] : [...SOURCES, ...($('more').checked ? RELAYED.filter(s => !s.needs || s.needs.get()) : [])].filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
+  for (const s of me.quiet ? [] : [...SOURCES, ...($('more').checked ? RELAYED : []), ...KEYED.filter(s => s.needs.get())].filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
   show(me);
   if (extra.deep && !me.quiet) runDeep(me);
 }
@@ -102,6 +105,7 @@ function show(me) {
   $('subject').textContent = nameOf(me);
   $('findings').replaceChildren(h('section', { id: 'stands' }));
   drawLinks(me.subject);
+  drawHint(me);
   if (['domain', 'company', 'email'].includes(me.subject.type)) $('findings').append(formatFinder());
   redrawAll();
   drawReview(me);
@@ -142,7 +146,7 @@ function add(me, f, source) {
   const id = `${f.group}\n${f.value}${f.key ? `\n${f.key}` : ''}`.toLowerCase(); // `key` keeps namesakes apart
   const known = me.findings.get(id);
   if (f.annotate) { if (known) { known.behind = f.behind; known.issues = [...new Set([...known.issues, ...f.issues])]; } return; }
-  if (!known) { me.findings.set(id, { issues: [], ...f, id: `f${++me.n}`, sources: [source.name] }); return; }
+  if (!known) { me.findings.set(id, { ...f, issues: f.issues ?? [], id: `f${++me.n}`, sources: [source.name] }); return; }
   known.note ||= f.note; known.href ??= f.href; known.kind ??= f.kind;
   // Certificate logs can lag, so a host that answers DNS doesn't keep an "expired" note.
   if (source.checksOnly) { if (f.ips?.length && !f.dead) known.note = ''; Object.assign(known, { live: f.live, dead: f.dead, ips: f.ips, cname: f.cname, issues: f.issues }); return; }
@@ -259,17 +263,29 @@ function liveCount(me, hosts) {
 
 function formatFinder() {
   const out = h('p', { id: 'format-out', role: 'status' });
+  const list = h('ul', { id: 'format-list' });
   const examples = h('textarea', { id: 'format-in', rows: 3, placeholder: 'Jane Doe, jdoe@example.com', spellcheck: false });
-  const person = h('input', { id: 'format-name', placeholder: 'Sam Rivera', autocomplete: 'off' });
+  const people = h('textarea', { id: 'format-name', rows: 4, maxLength: 8000, placeholder: 'Sam Rivera\nAlex Kim', spellcheck: false });
+  let made = [];
+  const copyBtn = button('Copy addresses', () => copy(made.map(m => m.address).join('\n'), copyBtn));
   const update = () => {
     const found = emailFormat(examples.value);
-    const guess = found?.format && person.value.trim() && applyFormat(found.format, person.value, found.domain);
-    out.textContent = !found ? '' : !found.format ? 'No common pattern fits those examples.' : `${found.hits} of ${plural(found.total, 'example')} fit ${found.format}@${found.domain}.${guess ? ` That makes it ${guess}, unconfirmed.` : ''}`;
+    made = !found?.format ? [] : people.value.split('\n').slice(0, 200).map(name => ({ name: name.trim(), address: applyFormat(found.format, name, found.domain) })).filter(m => m.address);
+    out.textContent = !found ? '' : !found.format ? 'No common pattern fits those examples.' : `${found.hits} of ${plural(found.total, 'example')} fit ${found.format}@${found.domain}.${made.length ? ` ${plural(made.length, 'guess').replace('guesss', 'guesses')}, none confirmed:` : ''}`;
+    list.replaceChildren(...made.map(m => h('li', {}, `${m.name}: ${m.address}`)));
+    copyBtn.hidden = !made.length;
   };
-  examples.oninput = person.oninput = update;
+  const fill = button('Fill from contacts found above', () => {
+    const rows = inGroup(run, 'Work contacts').filter(f => !f.aside && f.person).map(f => `${f.person}, ${f.value}`);
+    examples.value = rows.join('\n');
+    update();
+    if (!rows.length) out.textContent = 'No named contacts yet. Add a Hunter key, or paste a few yourself.';
+  });
+  examples.oninput = people.oninput = update;
+  copyBtn.hidden = true;
   return h('section', { className: 'group last' }, h('header', {}, h('h3', {}, 'Email format finder')),
-    h('p', {}, 'Paste a few names with their public addresses, one per line. This part never leaves your browser.'),
-    h('div', { className: 'format' }, h('label', { htmlFor: 'format-in' }, 'Known addresses'), examples, h('label', { htmlFor: 'format-name' }, 'Try it on a name'), person, out));
+    h('p', {}, 'Paste a few names with their public addresses, one per line, then a list of names to build addresses for. This part never leaves your browser.'),
+    h('div', { className: 'format' }, h('label', { htmlFor: 'format-in' }, 'Known addresses'), examples, fill, h('label', { htmlFor: 'format-name' }, 'Names to try, one per line'), people, out, list, copyBtn));
 }
 
 // --- Prefilled links and the directory ------------------------------------------------------
@@ -362,7 +378,7 @@ function drawAi() {
   const ready = run?.findings.size > 0;
   $('ai-go').disabled = !ready;
   if (!ready) { outgoing = null; $('ai-scope').textContent = 'AI review is on. Look something up, then come back here to review what was found.'; $('ai-preview').textContent = 'Nothing yet'; return; }
-  const all = [...run.findings.values()].filter(f => !f.aside && f.scope !== 'out');
+  const all = [...run.findings.values()].filter(f => !f.aside && f.scope !== 'out' && f.group !== 'Work contacts'); // people’s details are never sent to AI
   // Subdomains can run to thousands, so what already stands out goes first and plain names go last.
   all.sort((a, b) => !!b.issues.length - !!a.issues.length || (a.group === 'Subdomains') - (b.group === 'Subdomains'));
   const s = run.subject;
@@ -471,4 +487,4 @@ function drawChanges(me, settled) {
 
 // GitHub Pages can't send frame-blocking headers, so refuse to run inside someone else's page.
 if (window.top !== window.self) document.body.replaceChildren(h('p', {}, 'Open osint.bosatek.com directly to use it.'));
-else { saveCase(); setScope(); drawAi(); chart('BosaTek'); loadDirectory(); }
+else { saveCase(); setScope(); keysChanged(); chart('BosaTek'); loadDirectory(); }

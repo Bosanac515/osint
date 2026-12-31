@@ -1,9 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=b8e611afa9';
-import { describePort } from './issues.js?v=b8e611afa9';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, parseVirusTotal, servicesFrom } from './lib.js?v=b8e611afa9';
-import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=b8e611afa9';
-import { namesakes, parseOrcid } from './people.js?v=b8e611afa9';
+import { tabKey } from './dom.js?v=ed10d3c1e4';
+import { describePort } from './issues.js?v=ed10d3c1e4';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=ed10d3c1e4';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=ed10d3c1e4';
+import { namesakes, parseOrcid } from './people.js?v=ed10d3c1e4';
 
 const MAX_BYTES = 15e6;
 
@@ -145,19 +145,12 @@ const profile = (id, name, host, url, page, exists) => ({
     ? [{ group: 'Accounts with this name', value: name, note: 'Same name doesn’t prove it’s the same person', href: page(encodeURIComponent(value)) }] : []),
 });
 
-const relay = (source, domain, signal, key) => get('relay', { signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source, domain, key }), allow: [404] });
-export const vtKey = tabKey('virustotal-key');
-// A lookup of a domain that always exists, so the only thing that can fail is the key or the connection.
-export const testVtKey = async k => { if (!await relay('virustotal-domain', 'iana.org', undefined, k)) throw new Error('Couldn’t check the key'); };
-
+export const relay = (source, domain, signal, key) => get('relay', { signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source, domain, key }), allow: [404] });
+const urlscanKey = tabKey('urlscan-key');
 /** Extra sources that refuse browsers. They run only when the visitor turns on "More sources". */
 export const RELAYED = [
-  { id: 'urlscan', name: 'urlscan.io', host: 'urlscan.io, through this site’s relay', types: ['domain'], run: async ({ value, signal }) => parseUrlscan(await relay('urlscan', value, signal) ?? {}, value) },
+  { id: 'urlscan', name: 'urlscan.io', host: 'urlscan.io, through this site’s relay', types: ['domain'], run: async ({ value, signal }) => parseUrlscan(await relay('urlscan', value, signal, urlscanKey.get() ?? undefined) ?? {}, value) },
   { id: 'realm', name: 'Microsoft 365 setup', host: 'login.microsoftonline.com, through this site’s relay', types: ['domain'], run: async ({ value, signal }) => parseRealm(await relay('microsoft', value, signal) ?? {}) },
-  { id: 'virustotal', name: 'VirusTotal', host: 'www.virustotal.com, through this site’s relay', types: ['domain'], needs: vtKey, run: async ({ value, signal }) => {
-    const [info, names] = await Promise.all(['virustotal-domain', 'virustotal-names'].map(s => relay(s, value, signal, vtKey.get())));
-    return parseVirusTotal(info, names, value);
-  } },
 ];
 
 export const SOURCES = [
