@@ -38,6 +38,9 @@ async function start(res) {
   return html;
 }
 
+/** One made-up or public lookup of each type, to try the prefilled links with. */
+export const SAMPLE = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace', phone: '800-275-2273' };
+
 async function visit(url) {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; BosaTek-OSINT-link-check; +https://osint.bosatek.com)' } });
@@ -78,9 +81,8 @@ async function main() {
   console.log(`${gone.length} of ${tools.length} missing, ${Object.values(dead).filter(n => n >= 2).length} hidden`);
 
   // Prefilled links are only reported, for a person to fix in js/links.js.
-  const sample = { company: 'Cloudflare', domain: 'iana.org', email: 'info@example.com', username: 'github', ip: '1.1.1.1', person: 'Ada Lovelace' };
   const better = { Mastodon: 'Gargron' }; // the usual sample has no account there
-  const prefilled = new Map(LINKS.map(l => { const term = better[l.name] ?? sample[l.types[0]]; return [fill(l.url, { q: term, c: 'Cloudflare' }), { name: l.name, term, login: l.login }]; }));
+  const prefilled = new Map(LINKS.map(l => { const term = better[l.name] ?? SAMPLE[l.types[0]]; return [fill(l.url, { q: term, c: 'Cloudflare', n: term }), { name: l.name, term, login: l.login }]; }));
   for (const [url, v] of await check(prefilled.keys())) {
     const { name, term, login } = prefilled.get(url);
     // OpenPGP answers 404 when there's simply no key for the address.

@@ -15,6 +15,7 @@ import relay from '../worker/relay.js';
 import { parseDnc, parseFcc, parsePrefix, phoneFacts, phoneOf } from '../js/phone.js';
 import { parseOrcid } from '../js/people.js';
 import { addDay } from '../scripts/update-dnc.mjs';
+import { SAMPLE } from '../scripts/check-links.mjs';
 import { files, stamped } from '../scripts/stamp.mjs';
 import { lostSearch, movedAway, repoOf, sold, staleNote } from '../scripts/check-links.mjs';
 
@@ -422,4 +423,8 @@ test('relay: a phone lookup takes six digits and nothing else', async () => {
     for (const bad of ['2125550', '112555', '21255a', 'acme.com', '212555&x=1']) assert.equal((await ask(bad)).status, 400, bad);
     assert.deepEqual(seen, ['https://localcallingguide.com/xmlprefix.php?npa=212&nxx=555']);
   } finally { globalThis.fetch = real; }
+});
+
+test('link check: has a sample for every type, so every prefilled link can be tried', () => {
+  for (const l of LINKS) assert.ok(L.fill(l.url, { q: SAMPLE[l.types[0]], c: 'x', n: SAMPLE[l.types[0]] }), l.name);
 });
