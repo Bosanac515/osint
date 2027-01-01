@@ -113,7 +113,7 @@ test('page policy: allows every source host, and nothing weak', () => {
   assert.ok(!/unsafe|\*|http:|data:|blob:/.test(csp));
   const allowed = new Set(csp.match(/connect-src ([^;]+)/)[1].split(' '));
   const used = new Set([...(read('js/sources.js') + read('js/ai.js') + read('js/deep.js') + read('js/services.js')).matchAll(/(?:get\(`|=> `|'|WD = '|`)(https:\/\/[a-z0-9.-]+)(?=[/'`])/g)].map(m => m[1]));
-  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io', 'https://www.virustotal.com', 'https://www.abuseipdb.com']);
+  const pages = new Set(['https://github.com', 'https://haveibeenpwned.com', 'https://nvd.nist.gov', 'https://www.shodan.io', 'https://gitlab.com', 'https://www.npmjs.com', 'https://dev.to', 'https://news.ycombinator.com', 'https://bsky.app', 'https://keybase.io', 'https://www.virustotal.com', 'https://www.abuseipdb.com', 'https://www.chess.com', 'https://namemc.com', 'https://gravatar.com', 'https://monkeytype.com', 'https://www.dailymotion.com', 'https://bitbucket.org']);
   for (const host of used) assert.ok(allowed.has(host) || pages.has(host), `${host} is missing from connect-src`);
   for (const host of allowed) assert.ok(host === "'self'" || used.has(host), `${host} is allowed but unused`);
   for (const s of [...SOURCES, ...DEEP, ...K.KEYED]) if (s.host.includes('.') && !s.host.includes('relay')) assert.ok(allowed.has('https://' + s.host), s.host);
@@ -479,4 +479,19 @@ test('web page report escapes what strangers put in it, and long lists stay read
   const blocks = buildReport({ runs, client: '', author: '', summary: '', steps: '', pins: [], notes: '', date: 'x' });
   assert.equal(blocks[0][1], 'Open-source intelligence report: 6 targets');
   assert.equal(blocks.find(b => b[1]?.[0] === 'Target')[2].length, 6);
+});
+
+test('username checks: report only what a site confirms', async () => {
+  const real = globalThis.fetch, sources = SOURCES.filter(s => s.types.includes('username'));
+  const run = (s, value = 'nobody') => s.run({ value, signal: new AbortController().signal });
+  const answer = (body, status = 200) => { globalThis.fetch = async () => new Response(JSON.stringify(body), { status }); };
+  try {
+    assert.equal(sources.length, 27);
+    for (const status of [404, 400]) { answer({}, status); for (const s of sources.filter(s => s.id !== 'github')) assert.deepEqual(await run(s), [], `${s.id} ${status}`); }
+    const by = id => sources.find(s => s.id === id);
+    answer({ query: { users: [{ name: 'Nobody', missing: '' }] } }); assert.deepEqual(await run(by('wikipedia')), []);
+    answer({ data: [{ names: { international: 'somebodyelse' } }] }); assert.deepEqual(await run(by('speedrun')), []);
+    answer({ data: [{ names: { international: 'Nobody' } }] }); assert.equal((await run(by('speedrun'))).length, 1);
+  } finally { globalThis.fetch = real; }
+  for (const bad of ['.', '..']) assert.ok(L.parse(bad, 'username').error, bad);
 });

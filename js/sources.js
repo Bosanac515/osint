@@ -1,9 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=55a8b63581';
-import { describePort } from './issues.js?v=55a8b63581';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=55a8b63581';
-import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=55a8b63581';
-import { namesakes, parseOrcid } from './people.js?v=55a8b63581';
+import { tabKey } from './dom.js?v=a6279f825d';
+import { describePort } from './issues.js?v=a6279f825d';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=a6279f825d';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=a6279f825d';
+import { namesakes, parseOrcid } from './people.js?v=a6279f825d';
 
 const MAX_BYTES = 15e6;
 
@@ -265,4 +265,24 @@ export const SOURCES = [
   profile('hn', 'Hacker News', 'hacker-news.firebaseio.com', u => `https://hacker-news.firebaseio.com/v0/user/${u}.json`, u => `https://news.ycombinator.com/user?id=${u}`, d => d?.id),
   profile('bsky', 'Bluesky', 'public.api.bsky.app', u => `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${u}.bsky.social`, u => `https://bsky.app/profile/${u}.bsky.social`, d => d?.did),
   profile('keybase', 'Keybase', 'keybase.io', u => `https://keybase.io/_/api/1.0/user/lookup.json?usernames=${u}&fields=basics`, u => `https://keybase.io/${u}`, d => d?.them?.[0]),
+  profile('lichess', 'Lichess', 'lichess.org', u => `https://lichess.org/api/user/${u}`, u => `https://lichess.org/@/${u}`, d => d?.id && !d.disabled),
+  profile('chess', 'Chess.com', 'api.chess.com', u => `https://api.chess.com/pub/player/${u}`, u => `https://www.chess.com/member/${u}`, d => d?.username),
+  profile('codeforces', 'Codeforces', 'codeforces.com', u => `https://codeforces.com/api/user.info?handles=${u}`, u => `https://codeforces.com/profile/${u}`, d => d?.status === 'OK'),
+  profile('codewars', 'Codewars', 'www.codewars.com', u => `https://www.codewars.com/api/v1/users/${u}`, u => `https://www.codewars.com/users/${u}`, d => d?.username),
+  profile('huggingface', 'Hugging Face', 'huggingface.co', u => `https://huggingface.co/api/users/${u}/overview`, u => `https://huggingface.co/${u}`, d => d?._id),
+  profile('mastodon', 'Mastodon (mastodon.social)', 'mastodon.social', u => `https://mastodon.social/api/v1/accounts/lookup?acct=${u}`, u => `https://mastodon.social/@${u}`, d => d?.id),
+  profile('wikipedia', 'Wikipedia', 'en.wikipedia.org', u => `https://en.wikipedia.org/w/api.php?action=query&list=users&ususers=${u}&format=json&origin=*`, u => `https://en.wikipedia.org/wiki/User:${u}`, d => d?.query?.users?.[0]?.userid),
+  profile('speedrun', 'Speedrun.com', 'www.speedrun.com', u => `https://www.speedrun.com/api/v1/users?lookup=${u}`, u => `https://www.speedrun.com/users/${u}`, (d, name) => d?.data?.some(a => a.names?.international?.toLowerCase() === name.toLowerCase())), // its search also matches linked accounts
+  profile('crates', 'crates.io', 'crates.io', u => `https://crates.io/api/v1/users/${u}`, u => `https://crates.io/users/${u}`, d => d?.user),
+  profile('codeberg', 'Codeberg', 'codeberg.org', u => `https://codeberg.org/api/v1/users/${u}`, u => `https://codeberg.org/${u}`, d => d?.login),
+  profile('minecraft', 'Minecraft', 'playerdb.co', u => `https://playerdb.co/api/player/minecraft/${u}`, u => `https://namemc.com/profile/${u}`, d => d?.success),
+  profile('gravatar', 'Gravatar', 'api.gravatar.com', u => `https://api.gravatar.com/v3/profiles/${u}`, u => `https://gravatar.com/${u}`, d => d?.hash),
+  profile('monkeytype', 'Monkeytype', 'api.monkeytype.com', u => `https://api.monkeytype.com/users/${u}/profile`, u => `https://monkeytype.com/profile/${u}`, d => d?.data?.name),
+  profile('packagist', 'Packagist', 'packagist.org', u => `https://packagist.org/packages/list.json?vendor=${u}`, u => `https://packagist.org/packages/${u}/`, d => d?.packageNames?.length),
+  profile('trello', 'Trello', 'trello.com', u => `https://trello.com/1/Members/${u}?fields=username`, u => `https://trello.com/u/${u}`, d => d?.username),
+  profile('vimeo', 'Vimeo', 'vimeo.com', u => `https://vimeo.com/api/v2/${u}/info.json`, u => `https://vimeo.com/${u}`, d => d?.id),
+  profile('dailymotion', 'Dailymotion', 'api.dailymotion.com', u => `https://api.dailymotion.com/user/${u}`, u => `https://www.dailymotion.com/${u}`, d => d?.id),
+  profile('bitbucket', 'Bitbucket', 'api.bitbucket.org', u => `https://api.bitbucket.org/2.0/workspaces/${u}`, u => `https://bitbucket.org/${u}/`, d => d?.uuid),
+  profile('lemmy', 'Lemmy (lemmy.world)', 'lemmy.world', u => `https://lemmy.world/api/v3/user?username=${u}`, u => `https://lemmy.world/u/${u}`, d => d?.person_view),
+  profile('openlibrary', 'Open Library', 'openlibrary.org', u => `https://openlibrary.org/people/${u}.json`, u => `https://openlibrary.org/people/${u}`, d => d?.key),
 ];

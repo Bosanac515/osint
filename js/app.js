@@ -1,17 +1,17 @@
-import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=55a8b63581';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=55a8b63581';
-import { RELAYED, SOURCES } from './sources.js?v=55a8b63581';
-import { changes, readOldReport } from './compare.js?v=55a8b63581';
-import { detail } from './report.js?v=55a8b63581';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=55a8b63581';
-import { DEEP } from './deep.js?v=55a8b63581';
-import { observations } from './issues.js?v=55a8b63581';
-import { openWriteup } from './writeup.js?v=55a8b63581';
-import { LINKS } from './links.js?v=55a8b63581';
-import { checkKey, key, review } from './ai.js?v=55a8b63581';
-import { KEYED } from './services.js?v=55a8b63581';
-import { nameOfService, savedKeys, setupKeys } from './keys.js?v=55a8b63581';
-import { chart } from './chart.js?v=55a8b63581';
+import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=a6279f825d';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=a6279f825d';
+import { RELAYED, SOURCES } from './sources.js?v=a6279f825d';
+import { changes, readOldReport } from './compare.js?v=a6279f825d';
+import { detail } from './report.js?v=a6279f825d';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=a6279f825d';
+import { DEEP } from './deep.js?v=a6279f825d';
+import { observations } from './issues.js?v=a6279f825d';
+import { openWriteup } from './writeup.js?v=a6279f825d';
+import { LINKS } from './links.js?v=a6279f825d';
+import { checkKey, key, review } from './ai.js?v=a6279f825d';
+import { KEYED } from './services.js?v=a6279f825d';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=a6279f825d';
+import { chart } from './chart.js?v=a6279f825d';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -113,6 +113,7 @@ function show(me) {
   drawLinks(me.subject);
   drawHint(me);
   if (['domain', 'company', 'email'].includes(me.subject.type)) $('findings').append(formatFinder());
+  if (me.subject.type === 'username') $('findings').append(tookieCard(me.subject.value));
   redrawAll();
   drawReview(me);
   drawProgress(me);
@@ -292,6 +293,16 @@ function formatFinder() {
   return h('section', { className: 'group last' }, h('header', {}, h('h3', {}, 'Email format finder')),
     h('p', {}, 'Paste a few names with their public addresses, one per line, then a list of names to build addresses for. This part never leaves your browser.'),
     h('div', { className: 'format' }, h('label', { htmlFor: 'format-in' }, 'Known addresses'), examples, fill, h('label', { htmlFor: 'format-name' }, 'Names to try, one per line'), people, out, list, copyBtn));
+}
+
+/** Commands to copy: Tookie is a program, so it runs on the visitor's own computer. `name` has passed parse(), so it is safe in a shell. */
+function tookieCard(name) {
+  const commands = ['git clone https://github.com/alfredredbird/tookie-osint.git', 'cd tookie-osint', 'python3 -m venv venv',
+    'source venv/bin/activate   # Windows PowerShell: venv\\Scripts\\Activate.ps1', 'pip3 install -r requirements.txt', `python3 brib.py --user=${name}`].join('\n');
+  const copyBtn = button('Copy commands', () => copy(commands, copyBtn));
+  return h('section', { className: 'group last' }, h('header', {}, h('h3', {}, 'Check hundreds more with Tookie')),
+    h('p', {}, 'Tookie is a free program by Alfredredbird that runs on your own computer. This site doesn’t run it or see its results. It needs Git and Python, and on Windows type python and pip. Read third-party code before you run it, and open each match to check it.'),
+    h('pre', {}, commands), copyBtn);
 }
 
 // --- Prefilled links and the directory ------------------------------------------------------

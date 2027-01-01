@@ -8,6 +8,7 @@ It's a static site with no build step, no accounts and no dependencies. One smal
 
 - **Lookups** run from the visitor's own browser: certificate logs, DNS, domain registries, SEC filings, Wikidata, GLEIF, Shodan InternetDB, RIPEstat and more. Results from several sources are merged.
 - **What stands out** explains the findings in plain language: why it matters, how to confirm it and how to fix it.
+- **Usernames** are checked on 27 sites through their public APIs, with copyable commands for running [Tookie](https://github.com/alfredredbird/tookie-osint) yourself.
 - **Deep check** looks at live hosts, leftover DNS records that could be taken over, open services, possible CVEs ranked by CISA's known-exploited list and EPSS, mail signing keys and lookalike domains. It compares each host with a made-up name so wildcard DNS doesn't pass as a finding. It never connects to the target, but DNS questions can reach the target's name servers.
 - **How to use** in the top menu walks a first-time visitor through it.
 - **Write it up** builds a report you can edit and download as Word, PDF, Markdown, CSV, JSON or a host list. Several targets can go in one report.

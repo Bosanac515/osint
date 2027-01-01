@@ -1,6 +1,6 @@
 // Pure logic: no DOM, no network. Everything here runs under `npm test`.
 
-import { phoneOf } from './phone.js?v=55a8b63581';
+import { phoneOf } from './phone.js?v=a6279f825d';
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const CORPORATE = /\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|llp|lp|ag|sa|bv|group|holdings|bank|university|college|foundation|partners|systems|technologies)\b\.?/i;
 // shortcut: covers common two-part suffixes only, swap in the Public Suffix List if a country is missing
@@ -71,7 +71,7 @@ export function parse(input, type = detect(input)) {
   }
   if (type === 'username') {
     const name = s.replace(/^@/, '');
-    return /^[\w.-]{1,64}$/.test(name) ? { type, value: name } : { error: 'Usernames can only have letters, numbers, dots, dashes and underscores.' };
+    return /^(?!\.+$)[\w.-]{1,64}$/.test(name) ? { type, value: name } : { error: 'Usernames can only have letters, numbers, dots, dashes and underscores.' };
   }
   if (type === 'person') {
     const [name, ...company] = s.split(',');
