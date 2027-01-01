@@ -1,17 +1,17 @@
-import { AI_LIMIT, TYPES, aiRequest, applyFormat, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=71b630d8ae';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=71b630d8ae';
-import { RELAYED, SOURCES } from './sources.js?v=71b630d8ae';
-import { changes, readOldReport } from './compare.js?v=71b630d8ae';
-import { detail } from './report.js?v=71b630d8ae';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=71b630d8ae';
-import { DEEP } from './deep.js?v=71b630d8ae';
-import { observations } from './issues.js?v=71b630d8ae';
-import { openWriteup } from './writeup.js?v=71b630d8ae';
-import { LINKS } from './links.js?v=71b630d8ae';
-import { checkKey, key, review } from './ai.js?v=71b630d8ae';
-import { KEYED } from './services.js?v=71b630d8ae';
-import { nameOfService, savedKeys, setupKeys } from './keys.js?v=71b630d8ae';
-import { chart } from './chart.js?v=71b630d8ae';
+import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=55a8b63581';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=55a8b63581';
+import { RELAYED, SOURCES } from './sources.js?v=55a8b63581';
+import { changes, readOldReport } from './compare.js?v=55a8b63581';
+import { detail } from './report.js?v=55a8b63581';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=55a8b63581';
+import { DEEP } from './deep.js?v=55a8b63581';
+import { observations } from './issues.js?v=55a8b63581';
+import { openWriteup } from './writeup.js?v=55a8b63581';
+import { LINKS } from './links.js?v=55a8b63581';
+import { checkKey, key, review } from './ai.js?v=55a8b63581';
+import { KEYED } from './services.js?v=55a8b63581';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=55a8b63581';
+import { chart } from './chart.js?v=55a8b63581';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -83,13 +83,19 @@ function lookUp(input, type, extra = {}) {
   $('problem').textContent = subject.error ?? '';
   if (subject.error) { q.focus(); return; }
   chosen = type ?? null;
-  const id = `${subject.type} ${subject.value} ${subject.company ?? ''}`;
-  runs.get(id)?.stop.abort();
-  const me = { subject, input, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), waits: {}, expanded: new Set(), mixed: {}, dismissed: new Set(), qid: extra.qid, quiet: $('quiet').checked, n: 0 };
-  runs.set(id, me);
-  for (const s of me.quiet ? [] : [...SOURCES, ...($('more').checked ? RELAYED : []), ...KEYED.filter(s => s.needs.get())].filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
+  const me = begin(subject, input, { qid: extra.qid, quiet: $('quiet').checked, sources: [...SOURCES, ...($('more').checked ? RELAYED : []), ...KEYED.filter(s => s.needs.get())] });
   show(me);
   if (extra.deep && !me.quiet) runDeep(me);
+}
+
+/** Starts a lookup without putting it on screen. */
+function begin(subject, input, { qid, quiet, sources }) {
+  const id = `${subject.type} ${subject.value} ${subject.company ?? ''}`;
+  runs.get(id)?.stop.abort();
+  const me = { subject, input, stop: new AbortController(), findings: new Map(), state: {}, status: new Map(), waits: {}, expanded: new Set(), mixed: {}, dismissed: new Set(), qid, quiet, n: 0 };
+  runs.set(id, me);
+  for (const s of quiet ? [] : sources.filter(s => s.types.includes(subject.type))) me.waits[s.id] = Promise.resolve(me.waits[s.after]).then(() => ask(me, s));
+  return me;
 }
 
 /** Puts a lookup on screen, new or from earlier in this tab. */
@@ -119,7 +125,7 @@ function runDeep(me) {
   me.deep = true;
   const basics = Promise.all(Object.values(me.waits));
   for (const s of DEEP) me.waits[s.id] = (s.id === 'deep-settings' ? Promise.resolve() : basics.then(() => me.waits[s.after])).then(() => ask(me, s));
-  drawProgress(me);
+  if (me === run) drawProgress(me);
 }
 
 async function ask(me, source) {
@@ -401,10 +407,11 @@ function drawReview(me) {
 }
 
 const snapshot = me => ({ me, subject: me.subject, scoped: scope.allow.length + scope.deny.length > 0, changes: me.changes, deep: me.deep, dismissed: me.dismissed, findings: [...me.findings.values()], sources: [...me.status.values()].map(s => ({ name: s.source.name, host: s.source.host, text: s.text, at: s.at, incomplete: s.className === 'failed' || s.className === 'partial' })) });
-$('run-writeup').onclick = () => {
-  const list = [...runs.values()].filter(r => r.findings.size).map(snapshot);
-  openWriteup({ runs: list, current: list.find(r => r.me === run), file, namesOf: r => namesOf(r.me), needKey: openAi });
-};
+function writeUp(select = [run]) {
+  const list = [...runs.values()].filter(r => r.findings.size || select.includes(r)).map(snapshot);
+  openWriteup({ runs: list, selected: list.filter(r => select.includes(r.me)), file, namesOf: r => namesOf(r.me), needKey: openAi });
+}
+$('run-writeup').onclick = () => writeUp();
 $('key-forget').onclick = () => { key.clear(); drawAi(); };
 $('key-form').onsubmit = async e => {
   e.preventDefault();
@@ -430,6 +437,43 @@ $('ai-go').onclick = async () => {
     $('next').scrollIntoView({ block: 'center' });
   } catch (err) { $('ai-problem').textContent = err instanceof SyntaxError ? 'Groq sent back an unreadable answer. Try again.' : err.message; }
   finally { $('ai-go').disabled = false; $('ai-go').textContent = 'Send to Groq'; }
+};
+
+// --- Bulk check -----------------------------------------------------------------------------
+
+// Free sources only: a list would blow through key credits and the relay's limit.
+let bulkRuns = [], bulkStop = null;
+$('open-bulk').onclick = () => $('bulk').showModal();
+$('bulk-stop').onclick = () => bulkStop?.abort();
+$('bulk-report').onclick = () => { $('bulk').close(); writeUp(bulkRuns); };
+$('bulk-go').onclick = async () => {
+  const say = text => { $('bulk-status').textContent = text; };
+  if ($('quiet').checked) return say('“Links only” is ticked, so nothing can be asked. Untick it first.');
+  const { targets, skipped, dropped } = bulkTargets($('bulk-list').value);
+  const notes = [skipped.length && `Skipped, not a domain or public IP: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.`, dropped && `${dropped} past the first ${BULK_MAX} were left out.`].filter(Boolean).join(' ');
+  if (!targets.length) return say(`Add at least one domain or IP address. ${notes}`.trim());
+  const stop = bulkStop = new AbortController(), deep = $('bulk-deep').checked;
+  bulkRuns = [];
+  $('bulk-go').disabled = true; $('bulk-stop').hidden = false; $('bulk-report').hidden = true;
+  $('bulk-done').replaceChildren();
+  // One target at a time, so the free services aren't hammered.
+  for (const [i, { subject, input }] of targets.entries()) {
+    if (stop.signal.aborted) break;
+    say(`Checking ${subject.value}, ${i + 1} of ${targets.length}. ${notes}`);
+    const me = begin(subject, input, { quiet: false, sources: SOURCES });
+    const halt = () => me.stop.abort();
+    stop.signal.addEventListener('abort', halt);
+    if (deep && subject.type === 'domain') runDeep(me);
+    await Promise.all(Object.values(me.waits));
+    stop.signal.removeEventListener('abort', halt);
+    if (stop.signal.aborted) break;
+    bulkRuns.push(me);
+    const failed = [...me.status.values()].filter(s => s.className === 'failed').length;
+    const high = observations(me.findings.values(), me.dismissed).filter(o => o.p === 'High').length;
+    $('bulk-done').append(h('li', {}, button(subject.value, () => { $('bulk').close(); show(me); }), ` ${plural(me.findings.size, 'finding')}${high ? `, ${high} high priority` : ''}${failed ? `, ${plural(failed, 'source')} didn’t work` : ''}`));
+  }
+  say(`${stop.signal.aborted ? 'Stopped. ' : 'Done. '}${bulkRuns.length} of ${targets.length} checked. ${notes}`);
+  $('bulk-go').disabled = false; $('bulk-stop').hidden = true; $('bulk-report').hidden = !bulkRuns.length;
 };
 
 // --- Scope guard and comparing with an old report -------------------------------------------

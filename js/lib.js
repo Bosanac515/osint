@@ -1,6 +1,6 @@
 // Pure logic: no DOM, no network. Everything here runs under `npm test`.
 
-import { phoneOf } from './phone.js?v=71b630d8ae';
+import { phoneOf } from './phone.js?v=55a8b63581';
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const CORPORATE = /\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|llp|lp|ag|sa|bv|group|holdings|bank|university|college|foundation|partners|systems|technologies)\b\.?/i;
 // shortcut: covers common two-part suffixes only, swap in the Public Suffix List if a country is missing
@@ -258,6 +258,21 @@ export function parseRealm(json) {
   const login = json.NameSpaceType === 'Federated' && hostOf(String(json.AuthURL ?? ''));
   return login ? [{ group: 'Services in use', value: login, note: 'Handles their Microsoft 365 sign-ins', kind: 'domain' }]
     : json.NameSpaceType === 'Managed' ? [{ group: 'Services in use', value: 'Microsoft 365 sign-in', note: `Microsoft checks the passwords itself${json.FederationBrandName ? `. Listed as ${String(json.FederationBrandName).slice(0, 80)}` : ''}` }] : [];
+}
+
+// --- Bulk check -------------------------------------------------------------------------
+
+// shortcut: 25 at a time, raise it if the free sources keep up
+export const BULK_MAX = 25;
+/** Domains and public IPs from a pasted list. Anything else is reported back, never guessed at. */
+export function bulkTargets(text) {
+  const targets = new Map(), skipped = [];
+  for (const input of text.split(/[\s,;]+/).filter(Boolean)) {
+    const type = detect(input), subject = (type === 'domain' || type === 'ip') && parse(input, type);
+    if (!subject || subject.error) skipped.push(input.slice(0, 60));
+    else targets.set(`${subject.type} ${subject.value}`, { subject, input });
+  }
+  return { targets: [...targets.values()].slice(0, BULK_MAX), skipped, dropped: Math.max(0, targets.size - BULK_MAX) };
 }
 
 // --- Email format finder ----------------------------------------------------------------

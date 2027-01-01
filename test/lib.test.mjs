@@ -6,7 +6,7 @@ import { LINKS } from '../js/links.js';
 import { SOURCES } from '../js/sources.js';
 import { DEEP } from '../js/deep.js';
 import { ISSUES, describePort, issuesFromName, observations } from '../js/issues.js';
-import { allObservations, buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toJson, toMarkdown } from '../js/report.js';
+import { allObservations, buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toHtml, toJson, toMarkdown } from '../js/report.js';
 import { toDocx } from '../js/docx.js';
 import { parseScope, scopeOf, scopeOfSubject } from '../js/scope.js';
 import { changes, readOldReport } from '../js/compare.js';
@@ -462,4 +462,21 @@ test('relay: keyed services check the value and the key before fetching', async 
     assert.deepEqual([seen[0][0], seen[0][1]['x-api-key'], seen[1][1].key], ['https://api.hunter.io/v2/domain-search?domain=acme.com&limit=10', key, key]);
     assert.equal(seen[2][0], `https://www.ipqualityscore.com/api/json/phone/${key}/12025550123`);
   } finally { globalThis.fetch = real; }
+});
+
+test('bulk list: domains and public IPs only, deduplicated and capped', () => {
+  const r = L.bulkTargets('acme.com, https://www.acme.com/x\n8.8.8.8 10.0.0.1 jane@acme.com <img>');
+  assert.deepEqual(r.targets.map(t => t.subject.value), ['acme.com', '8.8.8.8']);
+  assert.deepEqual([r.skipped.length, r.dropped], [3, 0]);
+  const many = L.bulkTargets(Array.from({ length: 30 }, (_, i) => `a${i}.com`).join('\n'));
+  assert.deepEqual([many.targets.length, many.dropped], [25, 5]);
+});
+
+test('web page report escapes what strangers put in it, and long lists stay readable', () => {
+  const html = toHtml([['h1', 'x'], ['ul', ['<script>alert(1)</script>']], ['table', ['a'], [['"><img src=x>']]]]);
+  assert.ok(!/<script|<img/.test(html) && html.includes("default-src 'none'"));
+  const runs = Array.from({ length: 6 }, (_, i) => ({ subject: { value: `a${i}.com`, type: 'domain' }, findings: [], sources: [] }));
+  const blocks = buildReport({ runs, client: '', author: '', summary: '', steps: '', pins: [], notes: '', date: 'x' });
+  assert.equal(blocks[0][1], 'Open-source intelligence report: 6 targets');
+  assert.equal(blocks.find(b => b[1]?.[0] === 'Target')[2].length, 6);
 });

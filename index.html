@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=71b630d8ae">
-<script type="module" src="js/app.js?v=71b630d8ae"></script>
+<link rel="stylesheet" href="style.css?v=55a8b63581">
+<script type="module" src="js/app.js?v=55a8b63581"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -24,6 +24,7 @@
     <nav>
       <a href="#directory">Tools</a>
       <button type="button" class="keys-btn" id="open-keys">API keys <span id="keys-count"></span></button>
+      <button type="button" id="open-bulk">Bulk check</button>
       <button type="button" id="open-scope">Scope <span id="scope-state"></span></button>
       <button type="button" id="open-case">Case file <span id="case-count"></span></button>
       <button type="button" id="open-ai">AI review <span id="ai-state">off</span></button>
@@ -118,6 +119,7 @@
   <ul>
     <li><b>Links only:</b> asks no outside service until you click a link.</li>
     <li><b>More sources:</b> adds urlscan and Microsoft 365 setup.</li>
+    <li><b>Bulk check:</b> paste up to 25 domains or IP addresses, then write them all up as one report.</li>
     <li><b>API keys:</b> add your own free keys (VirusTotal, Shodan, Hunter and others) and test each one. A saved key is used in every lookup it fits.</li>
     <li><b>AI review:</b> suggests what to check or ignore, using your own <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">free Groq key</a>. You see what’s sent first. If you hit the free limit, wait a minute.</li>
   </ul>
@@ -136,6 +138,17 @@
   <p>Some services refuse browsers, so your key and search pass through this site’s own relay, which keeps no log. Each card says which.</p>
   <div id="key-list"></div>
   <div class="row"><button type="button" id="keys-forget">Forget all keys</button></div>
+</dialog>
+
+<dialog id="bulk" aria-labelledby="bulk-title">
+  <form method="dialog"><h2 id="bulk-title">Bulk check</h2><button aria-label="Close bulk check">Close</button></form>
+  <p>Up to 25 domains or IP addresses. Only the free sources run, so none of your key credits are used.</p>
+  <label for="bulk-list">Targets, one per line</label>
+  <textarea id="bulk-list" rows="8" maxlength="8000" spellcheck="false" autocapitalize="off" placeholder="example.com&#10;203.0.113.7"></textarea>
+  <label class="check"><input type="checkbox" id="bulk-deep"> <span>Deep check domains too <small>Much slower. Looks at live hosts, open services and lookalikes</small></span></label>
+  <div class="row"><button type="button" class="primary" id="bulk-go">Check all</button><button type="button" id="bulk-stop" hidden>Stop</button><button type="button" id="bulk-report" hidden>Write it all up</button></div>
+  <p id="bulk-status" role="status"></p>
+  <ul id="bulk-done"></ul>
 </dialog>
 
 <dialog id="scope" aria-labelledby="scope-title">

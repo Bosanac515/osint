@@ -1,5 +1,5 @@
 // Turns lookups into a report. One list of blocks feeds every format, so Word, PDF and Markdown always say the same thing.
-import { ISSUES, observations } from './issues.js?v=71b630d8ae';
+import { ISSUES, observations } from './issues.js?v=55a8b63581';
 
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const list = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
@@ -17,13 +17,16 @@ export function allObservations(runs) {
   return [...merged.values()].sort((a, b) => rank.indexOf(a.p) - rank.indexOf(b.p) || order.indexOf(a.id) - order.indexOf(b.id));
 }
 
+// A long list of names would bury the title and the first sentence.
+const named = (runs, most) => (runs.length > most ? `${runs.length} targets` : list(runs.map(r => r.subject.value)));
+
 export function defaultSummary(runs, date) {
   if (!runs.length) return '';
   const hosts = runs.flatMap(hostsOf), checked = hosts.filter(h => h.live), live = checked.filter(h => h.ips?.length && !h.dead);
   const seen = allObservations(runs), top = seen.filter(o => o.p === 'High'), next = seen.filter(o => o.p === 'Medium');
   const missed = [...new Set(runs.flatMap(r => r.sources.filter(s => s.incomplete).map(s => s.name)))];
   return [
-    `This report covers what is publicly known about ${list(runs.map(r => r.subject.value))} as of ${date}. It uses public sources only and nothing was tested.`,
+    `This report covers what is publicly known about ${named(runs, 5)} as of ${date}. It uses public sources only and nothing was tested.`,
     hosts.length && `${count(hosts.length, 'host name was', 'host names were')} found${checked.length ? `, and ${live.length.toLocaleString('en-US')} of them ${live.length === 1 ? 'is' : 'are'} live` : ''}.`,
     top.length ? `Look at ${count(top.length, 'high-priority observation')} first: ${list(top.map(o => o.title.toLowerCase()))}.` : 'No high-priority observations came up.',
     next.length && `Another ${next.length === 1 ? 'one is' : `${next.length} are`} medium priority.`,
@@ -37,10 +40,14 @@ const EVIDENCE = 15;
 
 export function buildReport({ runs, client, author, summary, steps, pins, notes, date }) {
   const seen = allObservations(runs);
-  const out = [['h1', `Open-source intelligence report: ${list(runs.map(r => r.subject.value)) || 'no target chosen'}`],
+  const out = [['h1', `Open-source intelligence report: ${named(runs, 3) || 'no target chosen'}`],
     ['table', null, [['Prepared for', client], ['Prepared by', author], ['Date', date], ['Scope', runs.some(r => r.scoped) && 'Checked against the agreed scope'], ['Testing', runs.some(r => r.deep) ? 'None. Public sources, plus DNS questions that may reach the target’s name servers' : 'None. Public sources only']].filter(r => r[1]), [1, 3]],
     ['h2', 'Summary'], ...summary.split(/\n+/).filter(t => t.trim()).map(t => ['p', t.trim()])];
 
+  if (runs.length > 1) out.push(['h2', 'Targets at a glance'], ['table', ['Target', 'High', 'Medium', 'Low', 'Host names', 'Sources that failed'], runs.map(run => {
+    const o = observations(run.findings, run.dismissed);
+    return [run.subject.value, ...['High', 'Medium', 'Low'].map(p => String(o.filter(x => x.p === p).length)), String(hostsOf(run).length), String(run.sources.filter(s => s.incomplete).length)];
+  }), [3, 1, 1.2, 1, 1.2, 1.4]]);
   for (const run of runs) for (const f of shielded(run)) out.push(['p', `${count(f.hosts.length, 'host')} on ${run.subject.value} ${f.hosts.length === 1 ? 'sits' : 'sit'} behind ${f.value}, which hides the real servers. Ports and software seen there belong to ${f.value} and were left out.`]);
   if (seen.length) {
     out.push(['h2', 'Observations'], ['p', 'Priority says how soon to look. It isn’t a severity rating, because none of these have been confirmed.'],
@@ -85,6 +92,27 @@ export function toMarkdown(blocks) {
     if (kind === 'table') { const head = a ?? ['', '']; return [head, head.map(() => '---'), ...rows].map((r, i) => `| ${r.map(c => (i === 1 ? c : code(c))).join(' | ')} |`).join('\n'); }
     return { h1: '# ', h2: '## ', h3: '### ', p: '' }[kind] + code(a);
   }).join('\n\n') + '\n';
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const row = (cells, tag) => `<tr>${cells.map(c => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`;
+/** One self-contained page. Its own policy allows nothing but the styling, since the values come from strangers. */
+export function toHtml(blocks) {
+  const body = blocks.map(([kind, a, rows]) => {
+    if (kind === 'ul') return `<ul>${a.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    if (kind === 'table') return `<table>${a ? `<thead>${row(a, 'th')}</thead>` : ''}<tbody>${rows.map(r => row(r, 'td')).join('')}</tbody></table>`;
+    return `<${kind}>${esc(a)}</${kind}>`;
+  }).join('\n');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(blocks[0]?.[1] ?? 'OSINT report')}</title>
+<style>body{max-width:60rem;margin:2rem auto;padding:0 1rem;font:1rem/1.55 system-ui,sans-serif;color:#13242c}h2{margin-top:2rem}table{width:100%;border-collapse:collapse}th,td{border:1px solid #b8c6cb;padding:.4rem .6rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#0a2230;color:#fff;overflow-wrap:normal}</style>
+</head><body>
+${body}
+</body></html>
+`;
 }
 
 /** A leading =, +, - or @ would run as a formula in Excel, and these values come from strangers. */

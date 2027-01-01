@@ -21,6 +21,7 @@ It's a static site with no build step, no accounts and no dependencies. One smal
 - **Links only** mode asks no outside service until you click something. Use it for client work.
 - **Open elsewhere** lists tools with the query already filled in, marked when a tool may contact the target.
 - **Email format finder** works out a pattern from examples you paste, then builds addresses for a list of names.
+- **Bulk check** runs the free sources on up to 25 domains or IP addresses, then writes them up as one report in Word, PDF, web page, Markdown, CSV, JSON or a host list.
 - **Case file** keeps pinned findings and notes in the browser and exports Markdown.
 - **AI** (optional) uses the visitor's own free Groq key to flag likely false positives and draft the report summary. It never removes anything, and figures or hosts it makes up are pointed out.
 
@@ -34,7 +35,7 @@ People are never looked up automatically. Person mode is a list of links to work
 - For AI, the exact request is shown before it's sent, with the target's name swapped for a stand-in.
 - AI replies are treated as untrusted: unknown ids, tools and verdicts are dropped, and text is never rendered as HTML.
 
-- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 20 requests a minute per visitor, and writes no logs. Phone lookups use it too, for the first six digits of a number. The search and any key travel in the request body, not this site's address.
+- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 10 requests a minute per visitor, and writes no logs. Phone lookups use it too, for the first six digits of a number. The search and any key travel in the request body, not this site's address.
 
 ## Work on it
 

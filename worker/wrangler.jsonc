@@ -6,5 +6,5 @@
   "preview_urls": false,
   "observability": { "enabled": false },
   "routes": [{ "pattern": "osint.bosatek.com/relay", "zone_name": "bosatek.com" }],
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "5151", "simple": { "limit": 20, "period": 60 } }]
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "5151", "simple": { "limit": 10, "period": 60 } }]
 }
