@@ -35,7 +35,7 @@ People are never looked up automatically. Person mode is a list of links to work
 - For AI, the exact request is shown before it's sent, with the target's name swapped for a stand-in.
 - AI replies are treated as untrusted: unknown ids, tools and verdicts are dropped, and text is never rendered as HTML.
 
-- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 15 requests a minute per visitor (three full domain lookups), and writes no logs. Phone lookups use it too, for the first six digits of a number. The search and any key travel in the request body, not this site's address.
+- The relay in `worker/` is a Cloudflare Worker at `/relay`. It builds each address from a fixed list, so it can't be used as an open proxy. It answers this site only, allows about 18 requests a minute per visitor (room for three full domain lookups), and writes no logs. Phone lookups use it too, for the first six digits of a number. The search and any key travel in the request body, not this site's address.
 
 ## Work on it
 
