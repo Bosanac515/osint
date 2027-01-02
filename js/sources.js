@@ -1,9 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=a6279f825d';
-import { describePort } from './issues.js?v=a6279f825d';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=a6279f825d';
-import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=a6279f825d';
-import { namesakes, parseOrcid } from './people.js?v=a6279f825d';
+import { tabKey } from './dom.js?v=040e330f28';
+import { describePort } from './issues.js?v=040e330f28';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=040e330f28';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=040e330f28';
+import { namesakes, parseOrcid } from './people.js?v=040e330f28';
 
 const MAX_BYTES = 15e6;
 
@@ -81,7 +81,7 @@ export async function exposure(ips, signal, tell = () => {}, cdn = new Map()) {
   if (list.length && failed === list.length) throw new Error('Didn’t answer');
   const anyShared = [...owners.values()].some(o => o.shared);
   for (const [owner, o] of owners) for (const value of o.hosts) out.push({ annotate: true, group: 'Subdomains', value, behind: o.shared ? owner : undefined, issues: anyShared && !o.shared ? ['direct'] : [] });
-  for (const [owner, o] of owners) out.push({ shared: o.shared, hosts: [...o.hosts], group: 'Network', value: owner, note: `${o.ips.length} address${o.ips.length === 1 ? '' : 'es'}${o.hosts.size ? ` for ${o.hosts.size} host${o.hosts.size === 1 ? '' : 's'}` : ''}${o.shared ? '. Shared network, so its ports and versions were ignored' : ''}` });
+  for (const [owner, o] of owners) out.push({ shared: o.shared, hosts: [...o.hosts], nets: o.ips, group: 'Network', value: owner, note: `${o.ips.length} address${o.ips.length === 1 ? '' : 'es'}${o.hosts.size ? ` for ${o.hosts.size} host${o.hosts.size === 1 ? '' : 's'}` : ''}${o.shared ? '. Shared network, so its ports and versions were ignored' : ''}` });
   return [...out, ...await rankCves(cves, signal, ips)];
 }
 

@@ -12,8 +12,8 @@
 <link rel="canonical" href="https://osint.bosatek.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=a6279f825d">
-<script type="module" src="js/app.js?v=a6279f825d"></script>
+<link rel="stylesheet" href="style.css?v=040e330f28">
+<script type="module" src="js/app.js?v=040e330f28"></script>
 </head>
 <body>
 <a class="skip" href="#q">Skip to search</a>
@@ -49,12 +49,13 @@
       <label class="check"><input type="checkbox" id="more"> <span>More sources <small>Adds urlscan and Microsoft 365 setup. The domain passes through this site’s own relay, which keeps no log</small></span></label>
     </div>
     <p class="examples">Try <button type="button">Cloudflare</button><button type="button">iana.org</button><button type="button">8.8.8.8</button></p>
+    <p class="toolbox">Or <button type="button" id="open-headers">Read email headers</button><button type="button" id="open-photo">Read a photo</button><button type="button" id="open-challenge">Try a challenge</button></p>
   </form>
 </div>
 
 <main id="results" class="wrap" hidden tabindex="-1" aria-label="Results">
   <div class="title"><h2 id="subject"></h2><p id="progress" role="status"></p>
-    <div class="next"><button type="button" class="primary" id="run-deep">Run deep check</button><button type="button" id="run-writeup">Write it up</button><button type="button" class="ai" id="run-ai">Review with AI</button></div></div>
+    <div class="next"><button type="button" class="primary" id="run-deep">Run deep check</button><button type="button" id="run-writeup">Write it up</button><button type="button" id="run-map">Map it</button><button type="button" class="ai" id="run-ai">Review with AI</button></div></div>
   <p id="session"></p>
   <p id="key-hint" hidden></p>
   <p id="scope-line"></p>
@@ -120,6 +121,10 @@
     <li><b>Links only:</b> asks no outside service until you click a link.</li>
     <li><b>Usernames:</b> asks 27 sites, so each of them gets the name. Below the results are commands to run Tookie on your own computer for hundreds more.</li>
     <li><b>More sources:</b> adds urlscan and Microsoft 365 setup.</li>
+    <li><b>Email headers:</b> paste them to see the path a message took and whether the sender checks out.</li>
+    <li><b>Photo details:</b> camera, time and location stored in a photo, read on your device.</li>
+    <li><b>Map it:</b> a picture of how names, addresses and networks connect, to save into a report.</li>
+    <li><b>Challenges:</b> short puzzles to practise with.</li>
     <li><b>Bulk check:</b> paste up to 25 domains or IP addresses, then write them all up as one report.</li>
     <li><b>API keys:</b> add your own free keys (VirusTotal, Shodan, Hunter and others) and test each one. A saved key is used in every lookup it fits.</li>
     <li><b>AI review:</b> suggests what to check or ignore, using your own <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">free Groq key</a>. You see what’s sent first. If you hit the free limit, wait a minute.</li>
@@ -182,6 +187,37 @@
     <div class="row"><button type="button" class="ai" id="ai-go">Send to Groq</button><button type="button" id="key-forget">Forget my key</button></div>
   </div>
 </dialog>
+<dialog id="headers" aria-labelledby="headers-title">
+  <form method="dialog"><h2 id="headers-title">Email headers</h2><button aria-label="Close email headers">Close</button></form>
+  <p>In your mail app choose “Show original” or “View source”, then copy everything above the message. Nothing is sent anywhere unless you press a look-up or AI button.</p>
+  <label for="headers-in">Headers</label>
+  <textarea id="headers-in" rows="8" spellcheck="false" autocapitalize="off" placeholder="Received: from …&#10;From: …"></textarea>
+  <div class="row"><button type="button" class="primary" id="headers-go">Read headers</button><button type="button" id="headers-clear">Clear</button></div>
+  <div id="headers-out" aria-live="polite"></div>
+</dialog>
+
+<dialog id="photo" aria-labelledby="photo-title">
+  <form method="dialog"><h2 id="photo-title">Photo details</h2><button aria-label="Close photo details">Close</button></form>
+  <p>See what a photo says about where, when and how it was taken. The file is read on your device and never uploaded. A phone may remove the location when you pick a photo in a browser.</p>
+  <label for="photo-file">Choose a photo</label>
+  <input id="photo-file" type="file" accept="image/*,.heic,.heif,.tif,.tiff">
+  <div id="photo-out" aria-live="polite"></div>
+</dialog>
+
+<dialog id="map" aria-labelledby="map-title">
+  <form method="dialog"><h2 id="map-title">Connection map</h2><button aria-label="Close connection map">Close</button></form>
+  <p id="map-note"></p>
+  <div id="map-out" tabindex="0" role="region" aria-label="Map, scrolls sideways"></div>
+  <div class="row"><button type="button" class="primary" id="map-save">Download picture (SVG)</button></div>
+</dialog>
+
+<dialog id="challenge" aria-labelledby="challenge-title">
+  <form method="dialog"><h2 id="challenge-title" tabindex="-1" autofocus>Challenges</h2><button aria-label="Close challenges">Close</button></form>
+  <p>Practice with made-up evidence and public records. <span id="challenge-score" role="status"></span></p>
+  <div id="challenge-list"></div>
+  <div class="row"><button type="button" id="challenge-reset">Start over</button></div>
+</dialog>
+
 <dialog id="writeup" aria-labelledby="writeup-title">
   <form method="dialog"><h2 id="writeup-title">Write it up</h2><button aria-label="Close write-up">Close</button></form>
   <div class="split">

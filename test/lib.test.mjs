@@ -19,6 +19,10 @@ import { addDay } from '../scripts/update-dnc.mjs';
 import { SAMPLE } from '../scripts/check-links.mjs';
 import { files, stamped } from '../scripts/stamp.mjs';
 import { lostSearch, movedAway, repoOf, sold, staleNote } from '../scripts/check-links.mjs';
+import { headerRequest, readHeaderReply, readHeaders } from '../js/headers.js';
+import { readPhoto } from '../js/exif.js';
+import { mapData } from '../js/map.js';
+import { PUZZLES, right, SAMPLE_HEADERS } from '../js/challenge.js';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -494,4 +498,47 @@ test('username checks: report only what a site confirms', async () => {
     answer({ data: [{ names: { international: 'Nobody' } }] }); assert.equal((await run(by('speedrun'))).length, 1);
   } finally { globalThis.fetch = real; }
   for (const bad of ['.', '..']) assert.ok(L.parse(bad, 'username').error, bad);
+});
+
+test('email headers: path, spoofing checks, and junk that can’t freeze the page', () => {
+  const r = readHeaders(SAMPLE_HEADERS);
+  assert.deepEqual([r.origin, r.replyTo.domain, r.auth.dmarc, r.hops.length, r.hops[1].delay], ['203.0.113.66', 'yourcompany-login.example', 'fail', 2, 2]);
+  assert.deepEqual(r.warnings.map(w => w.level), ['High', 'Medium', 'Note']);
+  assert.ok(!headerRequest(r).includes('you@') && !headerRequest(r).includes('inbox.yourcompany.example')); // the recipient stays here
+  assert.match(readHeaders('From: "ceo@acme.com" <x@evil.test>\nSubject: =?utf-8?B?SGVsbG8=?=').warnings.map(w => w.text).join(), /real address is at evil\.test/);
+  assert.equal(readHeaders('From: a@b.test\nSubject: =?utf-8?B?SGVsbG8=?=').subject, 'Hello');
+  assert.ok(readHeaders('just some text').error);
+  const start = Date.now();
+  readHeaders(`From: ${'a'.repeat(190000)}`);
+  assert.ok(Date.now() - start < 1000);
+  assert.deepEqual(readHeaderReply('{"verdict":"trust me","reasons":"x","next":["a"]}'), { verdict: 'suspicious', reasons: [], next: ['a'] });
+});
+
+test('photo details: reads the camera and the location, and survives damaged files', () => {
+  const bytes = new Uint8Array(readFileSync(new URL('../data/challenge.jpg', import.meta.url)));
+  const photo = readPhoto(bytes);
+  assert.deepEqual([photo.kind, photo.gps], ['JPEG', { lat: 48.8584, lon: 2.2945 }]);
+  assert.ok(photo.rows.some(([k, v]) => k === 'Camera model' && v === 'Lookout 9'));
+  assert.ok(readPhoto(new TextEncoder().encode('not a photo')).error);
+  for (let cut = 2; cut < 600; cut += 7) assert.doesNotThrow(() => readPhoto(bytes.subarray(0, cut)));
+});
+
+test('connection map: joins names to addresses and networks, and leaves out what you set aside', () => {
+  const findings = [
+    { group: 'Subdomains', value: 'a.acme.com', ips: ['203.0.113.5'], issues: ['nonprod'] },
+    { group: 'Subdomains', value: 'gone.acme.com', aside: true }, { group: 'Subdomains', value: 'other.test', scope: 'out' },
+    { group: 'Network', value: 'Example Net', nets: ['203.0.113.5'] },
+  ];
+  const map = mapData({ value: 'acme.com' }, findings);
+  assert.deepEqual(map.nodes.map(n => n.label), ['acme.com', 'a.acme.com', '203.0.113.5', 'Example Net']);
+  assert.deepEqual(map.edges.map(e => e.slice(0, 2)), [[0, 1], [1, 2], [2, 3]]);
+  const many = mapData({ value: 'acme.com' }, Array.from({ length: 100 }, (_, i) => ({ group: 'Subdomains', value: `h${i}.acme.com` })));
+  assert.ok(many.nodes.length < 30 && many.nodes.at(-1).label === '76 more not shown');
+});
+
+test('challenges: every puzzle can be solved, and the page has what the tools need', () => {
+  for (const p of PUZZLES) assert.ok(right(p, p.answers[0].toUpperCase() + ' '), p.id);
+  assert.ok(!right(PUZZLES[0], 'yourcompany.example'));
+  const page = read('index.html');
+  for (const id of ['open-headers', 'open-photo', 'open-challenge', 'run-map', 'headers-in', 'headers-out', 'headers-go', 'headers-clear', 'photo-file', 'photo-out', 'map-out', 'map-note', 'map-save', 'challenge-list', 'challenge-score', 'challenge-reset']) assert.ok(page.includes(`id="${id}"`), id);
 });

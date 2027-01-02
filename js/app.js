@@ -1,17 +1,18 @@
-import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply } from './lib.js?v=a6279f825d';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=a6279f825d';
-import { RELAYED, SOURCES } from './sources.js?v=a6279f825d';
-import { changes, readOldReport } from './compare.js?v=a6279f825d';
-import { detail } from './report.js?v=a6279f825d';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=a6279f825d';
-import { DEEP } from './deep.js?v=a6279f825d';
-import { observations } from './issues.js?v=a6279f825d';
-import { openWriteup } from './writeup.js?v=a6279f825d';
-import { LINKS } from './links.js?v=a6279f825d';
-import { checkKey, key, review } from './ai.js?v=a6279f825d';
-import { KEYED } from './services.js?v=a6279f825d';
-import { nameOfService, savedKeys, setupKeys } from './keys.js?v=a6279f825d';
-import { chart } from './chart.js?v=a6279f825d';
+import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply, ungrounded } from './lib.js?v=040e330f28';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=040e330f28';
+import { RELAYED, SOURCES } from './sources.js?v=040e330f28';
+import { changes, readOldReport } from './compare.js?v=040e330f28';
+import { detail } from './report.js?v=040e330f28';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=040e330f28';
+import { DEEP } from './deep.js?v=040e330f28';
+import { observations } from './issues.js?v=040e330f28';
+import { openWriteup } from './writeup.js?v=040e330f28';
+import { LINKS } from './links.js?v=040e330f28';
+import { checkKey, key, review } from './ai.js?v=040e330f28';
+import { KEYED } from './services.js?v=040e330f28';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=040e330f28';
+import { chart } from './chart.js?v=040e330f28';
+import { setupTools } from './tools.js?v=040e330f28';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -178,7 +179,7 @@ function drawProgress(me) {
   $('run-deep').hidden = me.quiet || !(site || (me.subject.type === 'domain' && !me.deep));
   $('run-deep').textContent = site ? `Deep check ${site}` : 'Run deep check';
   $('run-deep').onclick = () => (site ? lookUp(site, 'domain', { deep: true }) : runDeep(me));
-  $('run-ai').hidden = $('run-writeup').hidden = !me.findings.size;
+  $('run-ai').hidden = $('run-writeup').hidden = $('run-map').hidden = !me.findings.size;
   const others = [...runs.values()].filter(r => r !== me && r.findings.size);
   $('session').replaceChildren(...(others.length ? ['Earlier in this tab: ', ...others.map(r => button(nameOf(r), () => show(r)))] : []));
 
@@ -349,7 +350,7 @@ async function loadDirectory() {
 
 const saved = store.read('case', {});
 const file = { title: String(saved.title ?? ''), notes: String(saved.notes ?? ''), scopeIn: String(saved.scopeIn ?? ''), scopeOut: String(saved.scopeOut ?? ''), pins: Array.isArray(saved.pins) ? saved.pins.filter(p => p && p.value && Array.isArray(p.sources)) : [] };
-const pinIndex = (me, f) => file.pins.findIndex(p => p.target === me.subject.value && p.group === f.group && p.value === f.value);
+const pinIndex = (me, f) => file.pins.findIndex(p => p.target === me.subject.value && p.group === f.group && p.value === f.value && (p.key === undefined || p.key === f.key)); // `key` keeps namesakes apart
 const isPinned = (me, f) => pinIndex(me, f) >= 0;
 function saveCase() {
   store.write('case', file);
@@ -358,7 +359,7 @@ function saveCase() {
 function togglePin(me, f) {
   const i = pinIndex(me, f);
   if (i >= 0) file.pins.splice(i, 1);
-  else file.pins.push({ target: me.subject.value, group: f.group, value: f.value, note: `${f.scope === 'out' ? 'Out of scope. ' : ''}${detail(f)}`, sources: f.sources, date: new Date().toISOString().slice(0, 10), comment: '' });
+  else file.pins.push({ target: me.subject.value, group: f.group, value: f.value, key: f.key, note: `${f.scope === 'out' ? 'Out of scope. ' : ''}${detail(f)}`, sources: f.sources, date: new Date().toISOString().slice(0, 10), comment: '' });
   saveCase();
 }
 function drawCase() {
@@ -439,6 +440,11 @@ $('ai-go').onclick = async () => {
   $('ai-problem').textContent = '';
   try {
     const reply = readAiReply(await review(key.get(), text), findings, new Set(links.map(l => l.id)), redact);
+    // A reason that names an address or number nobody sent is the model making it up, so say so next to it.
+    for (const [row, field] of [...reply.flags.map(x => [x, 'reason']), ...reply.next.map(x => [x, 'why'])]) {
+      const odd = ungrounded(redact.hide(row[field]), text);
+      if (odd.length) row[field] += ` (Mentions ${odd.slice(0, 2).join(', ')}, which isn’t in the data.)`;
+    }
     for (const f of me.findings.values()) f.ai = reply.flags.find(x => x.id === f.id) ?? null;
     me.review = { ...reply, links };
     if (me !== run) return;
@@ -542,4 +548,4 @@ function drawChanges(me, settled) {
 
 // GitHub Pages can't send frame-blocking headers, so refuse to run inside someone else's page.
 if (window.top !== window.self) document.body.replaceChildren(h('p', {}, 'Open osint.bosatek.com directly to use it.'));
-else { saveCase(); setScope(); keysChanged(); chart('BosaTek'); loadDirectory(); }
+else { saveCase(); setScope(); keysChanged(); chart('BosaTek'); loadDirectory(); setupTools({ lookUp, needKey: openAi, currentRun: () => run }); }

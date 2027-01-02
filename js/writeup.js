@@ -1,9 +1,9 @@
 // The "Write it up" panel: choose targets, edit the text, see the report, take it away in any format.
-import { $, button, copy, download, fileName, h } from './dom.js?v=a6279f825d';
-import { draft, key } from './ai.js?v=a6279f825d';
-import { makeRedactor, readAiDraft, ungrounded } from './lib.js?v=a6279f825d';
-import { DOCX, toDocx } from './docx.js?v=a6279f825d';
-import { buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toHtml, toJson, toMarkdown } from './report.js?v=a6279f825d';
+import { $, button, copy, download, fileName, h } from './dom.js?v=040e330f28';
+import { draft, key } from './ai.js?v=040e330f28';
+import { makeRedactor, readAiDraft, ungrounded } from './lib.js?v=040e330f28';
+import { DOCX, toDocx } from './docx.js?v=040e330f28';
+import { buildReport, defaultSteps, defaultSummary, draftRequest, hostList, toCsv, toHtml, toJson, toMarkdown } from './report.js?v=040e330f28';
 
 const today = () => new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 let options = null, chosen = new Set(), blocks = [], edited = { summary: false, steps: false };
