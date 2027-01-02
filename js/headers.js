@@ -1,5 +1,5 @@
 // Reads pasted email headers. Pure logic: nothing here touches the page or the network.
-import { ipOf, isPrivateIp, rootOf } from './lib.js?v=040e330f28';
+import { ipOf, isPrivateIp, rootOf } from './lib.js?v=71d9d97a17';
 
 export const MAX_HEADERS = 200000;
 const MAX_FIELD = 4000; // one header this long is junk, and some patterns slow to a crawl on it

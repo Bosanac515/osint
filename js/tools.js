@@ -1,10 +1,10 @@
 // The extra tools: email headers, photo details, the connection map and the practice challenges.
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=040e330f28';
-import { headerRequest, MAX_HEADERS, readHeaderReply, readHeaders } from './headers.js?v=040e330f28';
-import { readPhoto } from './exif.js?v=040e330f28';
-import { drawMap, mapData } from './map.js?v=040e330f28';
-import { PUZZLES, right, SAMPLE_HEADERS } from './challenge.js?v=040e330f28';
-import { explainHeaders, key } from './ai.js?v=040e330f28';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=71d9d97a17';
+import { headerRequest, MAX_HEADERS, readHeaderReply, readHeaders } from './headers.js?v=71d9d97a17';
+import { readPhoto } from './exif.js?v=71d9d97a17';
+import { drawMap, mapData } from './map.js?v=71d9d97a17';
+import { PUZZLES, right, SAMPLE_HEADERS } from './challenge.js?v=71d9d97a17';
+import { explainHeaders, key } from './ai.js?v=71d9d97a17';
 
 const MAX_PHOTO = 60e6;
 const table = rows => h('table', { className: 'facts' }, h('tbody', {}, rows.filter(r => r[1]).map(([name, value]) => h('tr', {}, h('th', { scope: 'row' }, name), h('td', {}, value)))));

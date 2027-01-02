@@ -1,18 +1,19 @@
-import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply, ungrounded } from './lib.js?v=040e330f28';
-import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=040e330f28';
-import { RELAYED, SOURCES } from './sources.js?v=040e330f28';
-import { changes, readOldReport } from './compare.js?v=040e330f28';
-import { detail } from './report.js?v=040e330f28';
-import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=040e330f28';
-import { DEEP } from './deep.js?v=040e330f28';
-import { observations } from './issues.js?v=040e330f28';
-import { openWriteup } from './writeup.js?v=040e330f28';
-import { LINKS } from './links.js?v=040e330f28';
-import { checkKey, key, review } from './ai.js?v=040e330f28';
-import { KEYED } from './services.js?v=040e330f28';
-import { nameOfService, savedKeys, setupKeys } from './keys.js?v=040e330f28';
-import { chart } from './chart.js?v=040e330f28';
-import { setupTools } from './tools.js?v=040e330f28';
+import { AI_LIMIT, BULK_MAX, TYPES, aiRequest, applyFormat, bulkTargets, caseMarkdown, detect, emailFormat, fill, makeRedactor, parse, readAiReply, ungrounded } from './lib.js?v=71d9d97a17';
+import { $, button, copy, download, fileName, h, link, plural } from './dom.js?v=71d9d97a17';
+import { RELAYED, SOURCES } from './sources.js?v=71d9d97a17';
+import { changes, readOldReport } from './compare.js?v=71d9d97a17';
+import { detail } from './report.js?v=71d9d97a17';
+import { parseScope, scopeOf, scopeOfSubject } from './scope.js?v=71d9d97a17';
+import { DEEP } from './deep.js?v=71d9d97a17';
+import { observations } from './issues.js?v=71d9d97a17';
+import { openWriteup } from './writeup.js?v=71d9d97a17';
+import { LINKS } from './links.js?v=71d9d97a17';
+import { checkKey, key, review } from './ai.js?v=71d9d97a17';
+import { KEYED } from './services.js?v=71d9d97a17';
+import { nameOfService, savedKeys, setupKeys } from './keys.js?v=71d9d97a17';
+import { chart } from './chart.js?v=71d9d97a17';
+import { setupMobile } from './mobile.js?v=71d9d97a17';
+import { setupTools } from './tools.js?v=71d9d97a17';
 
 /** First press asks, second press does it. */
 function confirmFirst(btn, question, action) {
@@ -548,4 +549,4 @@ function drawChanges(me, settled) {
 
 // GitHub Pages can't send frame-blocking headers, so refuse to run inside someone else's page.
 if (window.top !== window.self) document.body.replaceChildren(h('p', {}, 'Open osint.bosatek.com directly to use it.'));
-else { saveCase(); setScope(); keysChanged(); chart('BosaTek'); loadDirectory(); setupTools({ lookUp, needKey: openAi, currentRun: () => run }); }
+else { saveCase(); setScope(); keysChanged(); chart('BosaTek'); loadDirectory(); setupTools({ lookUp, needKey: openAi, currentRun: () => run }); setupMobile(); }

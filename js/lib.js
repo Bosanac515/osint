@@ -1,6 +1,6 @@
 // Pure logic: no DOM, no network. Everything here runs under `npm test`.
 
-import { phoneOf } from './phone.js?v=040e330f28';
+import { phoneOf } from './phone.js?v=71d9d97a17';
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const CORPORATE = /\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|llp|lp|ag|sa|bv|group|holdings|bank|university|college|foundation|partners|systems|technologies)\b\.?/i;
 // shortcut: covers common two-part suffixes only, swap in the Public Suffix List if a country is missing

@@ -1,7 +1,7 @@
 // The panel where visitors add their own keys. Icons are drawn for this site, not the companies' logos.
-import { $, button, h, link } from './dom.js?v=040e330f28';
-import { SERVICES } from './services.js?v=040e330f28';
-import { checkKey, key as groqKey } from './ai.js?v=040e330f28';
+import { $, button, h, link } from './dom.js?v=71d9d97a17';
+import { SERVICES } from './services.js?v=71d9d97a17';
+import { checkKey, key as groqKey } from './ai.js?v=71d9d97a17';
 
 const ICONS = {
   virustotal: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',
@@ -14,12 +14,23 @@ const ICONS = {
   urlscan: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 16l5 5 M8 11h6',
   groq: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M19 3v4 M17 5h4',
   key: 'M8 14a4 4 0 1 0 0-.01 M11 11l9-9 M16 6l3 3 M14 8l2 2',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 16l5 5',
+  folder: 'M3 6h6l2 3h10v11H3z',
+  grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  mail: 'M3 6h18v12H3z M3 7l9 7 9-7',
+  camera: 'M3 8h4l2-3h6l2 3h4v11H3z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  flag: 'M5 21V4 M5 4c5-3 9 3 14 0v9c-5 3-9-3-14 0',
+  target: 'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z',
+  list: 'M9 6h11 M9 12h11 M9 18h11 M4 6h.01 M4 12h.01 M4 18h.01',
+  tools: 'M14 6a4 4 0 0 0 5 5l-9 9a2.100 2.100 0 0 1-3-3z M14 6a4 4 0 0 1 5-3l-3 3 2 2 3-3',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.800.400-1 1-1 1.700 M12 17h.01',
 };
 export function icon(name) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
   path.setAttribute('d', ICONS[name]);
+  path.setAttribute('pathLength', '100'); // lets the stylesheet draw it in
   svg.append(path);
   return svg;
 }

@@ -1,9 +1,9 @@
 // Live lookups. Every host used here must also be in the connect-src list in index.html (a test checks).
-import { tabKey } from './dom.js?v=040e330f28';
-import { describePort } from './issues.js?v=040e330f28';
-import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=040e330f28';
-import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=040e330f28';
-import { namesakes, parseOrcid } from './people.js?v=040e330f28';
+import { tabKey } from './dom.js?v=71d9d97a17';
+import { describePort } from './issues.js?v=71d9d97a17';
+import { dnsRecords, mailPolicy, parseCertspotter, parseCrt, parseGleif, parseHostList, parseHostSearch, parseRdap, parseRealm, parseSec, parseUrlscan, servicesFrom } from './lib.js?v=71d9d97a17';
+import { parseDnc, parseFcc, parsePrefix, phoneFacts } from './phone.js?v=71d9d97a17';
+import { namesakes, parseOrcid } from './people.js?v=71d9d97a17';
 
 const MAX_BYTES = 15e6;
 

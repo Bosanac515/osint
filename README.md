@@ -23,6 +23,7 @@ It's a static site with no build step, no accounts and no dependencies. One smal
 - **Challenges:** eight short practice puzzles, with progress saved in the browser.
 - **More sources** (off by default) adds urlscan (last 30 days) and Microsoft 365 setup, through the relay.
 - **API keys** (optional): visitors save their own VirusTotal, Shodan, Hunter, AbuseIPDB, GreyNoise, AlienVault OTX, IPQualityScore, urlscan and Groq keys, each with a tester. A saved key is used in every lookup it fits, unless “Links only” is on. Work contacts from Hunter are never sent to the AI, and an owner name from IPQualityScore is never shown.
+- **On a phone:** a bottom bar, a slide-up menu of icon tiles and animated icons, all still if the device asks for reduced motion.
 - **Links only** mode asks no outside service until you click something. Use it for client work.
 - **Open elsewhere** lists tools with the query already filled in, marked when a tool may contact the target.
 - **Email format finder** works out a pattern from examples you paste, then builds addresses for a list of names.
